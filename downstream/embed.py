@@ -94,8 +94,8 @@ def embed_file(model, input_path, output_path, targets, batch_size=64, num_worke
         pos = 0
         for batch in tqdm(loader, disable=not progress):
             batch = {k: v.to(device) if torch.is_tensor(v) else v for k, v in batch.items()}
-            tokens = model(batch)["tokens"]
-            valid = batch["patch_valid"].bool()
+            enc = model(batch)
+            tokens, valid = enc["tokens"], enc["valid"]
             b, t = valid.shape
             padded = torch.zeros(b, max_seq_len, dim, dtype=torch.float16)
             padded[:, :t] = (tokens * valid.unsqueeze(-1)).cpu().half()

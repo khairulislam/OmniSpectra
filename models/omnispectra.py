@@ -439,7 +439,8 @@ class OmniSpectra(L.LightningModule):
         enc = self.encode(batch, mask_bool=None)
         valid_f = enc["valid"].float().unsqueeze(-1)
         pooled = (enc["tokens"] * valid_f).sum(dim=1) / valid_f.sum(dim=1).clamp(min=1.0)
-        out = {"embedding": pooled, "tokens": enc["tokens"]}
+        # Rows of `tokens` past valid.sum(1) are padding; token heads must mask them with ~valid.
+        out = {"embedding": pooled, "tokens": enc["tokens"], "valid": enc["valid"], "order": enc["order"]}
         if return_recon and enc["spectrum_lambda"] is not None:
             out["reconstructions"] = self.decode_at(
                 enc, enc["spectrum_lambda"],
