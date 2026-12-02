@@ -91,12 +91,6 @@ figure{margin:0}
 .seg button{font:500 var(--fs-small) 'Inter',sans-serif;padding:7px 14px;border:none;background:none;color:var(--text-dim);cursor:pointer}
 .seg button.on{background:var(--accent);color:#fff}
 .demo canvas{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--border);border-radius:8px;cursor:pointer}
-.demo-read{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
-.readout{background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px 12px}
-.readout .k{font-size:var(--fs-label);color:var(--text-faint);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
-.readout .v{font-family:'JetBrains Mono',monospace;font-size:var(--fs-small);color:var(--text)}
-.readout.hl{border-color:#93c5fd;background:var(--accent-soft)}
-.readout.hl .v{color:var(--accent-dark);font-weight:500}
 .note{font-size:var(--fs-small);color:var(--text-faint);margin-top:10px}
 
 /* tabs + tables: all tables full width, one font size */
@@ -134,7 +128,7 @@ footer p{font-size:var(--fs-small);color:var(--text-faint);margin:0}
 
 @media (max-width:860px){
   .nav-links{gap:12px}
-  .stats,.findings,.demo-read{grid-template-columns:repeat(2,1fr)}
+  .stats,.findings{grid-template-columns:repeat(2,1fr)}
   .stat:nth-child(3){border-left:none}
   .row{grid-template-columns:1fr}
 }
@@ -209,24 +203,20 @@ footer p{font-size:var(--fs-small);color:var(--text-faint);margin:0}
 <section class="section" id="native">
   <div class="eyebrow">Native resolution</div>
   <h2 class="sec-title">Every instrument at its own grid</h2>
-  <p>The eight pretraining surveys range from 3,851 to 16,384 pixels per spectrum and from resolving power R&nbsp;&asymp;&nbsp;1,500 to 34,000. OmniSpectra groups every P&nbsp;=&nbsp;32 native pixels into one token, so sequence length follows the instrument, and positions each token by its log wavelength instead of its sequence index. No spectrum is resampled.</p>
+  <p>The eight pretraining surveys range from 3,851 to 16,384 pixels per spectrum and from resolving power R&nbsp;&asymp;&nbsp;1,500 to 34,000. OmniSpectra groups every P&nbsp;=&nbsp;32 native pixels into one token, so sequence length follows the instrument, positions each token by its log wavelength, and masks padding when spectra of different lengths share a batch. No spectrum is resampled.</p>
 
   <div class="demo">
     <div class="demo-head">
-      <h3 style="margin:0">Interactive: tokens of each survey</h3>
-      <div class="seg" role="group" aria-label="Token position">
-        <button id="m-idx">Position by token index</button>
-        <button id="m-log" class="on">Position by log &lambda; (OmniSpectra)</button>
+      <h3 style="margin:0">One batch, three pipelines</h3>
+      <div class="seg" role="group" aria-label="Stage">
+        <button id="b-play">Pause</button>
+        <button data-st="0" class="on">1 Tokenize</button>
+        <button data-st="1">2 Collate</button>
+        <button data-st="2">3 Attend</button>
       </div>
     </div>
-    <canvas id="demo" width="1772" height="790"></canvas>
-    <div class="demo-read">
-      <div class="readout"><div class="k">Survey</div><div class="v" id="r-name">-</div></div>
-      <div class="readout"><div class="k">Wavelength, R</div><div class="v" id="r-wl">-</div></div>
-      <div class="readout"><div class="k">Native pixels</div><div class="v" id="r-px">-</div></div>
-      <div class="readout hl"><div class="k">Tokens (P = 32)</div><div class="v" id="r-tok">-</div></div>
-    </div>
-    <p class="note">Click a row to select a survey. Each tick is one token; the red mark is the token containing 6,563&nbsp;&Aring; (H&alpha;). Pixel counts, wavelength ranges, and R are from the paper's Table&nbsp;A1; tokens are &lfloor;pixels / 32&rfloor; before APOGEE and GALAH drop patches at detector gaps.</p>
+    <canvas id="demo" width="1772" height="1290"></canvas>
+    <p class="note">Toy batch of three spectra from instruments with different coverage and sampling (real spectra have 120 to 512 tokens). Color is the position code a token receives: its log wavelength for OmniSpectra, its index for the index-based model. "Real-data attention" is the share of attention entries in this batch where both tokens hold real data.</p>
   </div>
 
   <figure class="fig full" style="max-width:700px">
@@ -472,85 +462,130 @@ function copyBib(btn){
   });
 }
 
-/* ---------- native-resolution token demo (survey data: paper Table A1) ---------- */
+/* ---------- tokenize / collate / attend animation ---------- */
 (function(){
-  const P = 32, HA = 6563;
-  const S = [
-    {n:'DESI EDR', px:7781,  arms:[[3600,9824]],  R:'2K-5.5K'},
-    {n:'SDSS',     px:3865,  arms:[[3788,9222]],  R:'1.5K-2.5K'},
-    {n:'BOSS',     px:4651,  arms:[[3568,10387]], R:'1.5K-2.6K'},
-    {n:'eBOSS',    px:4616,  arms:[[3583,10370]], R:'1.5K-2.6K'},
-    {n:'SEGUE-1',  px:3851,  arms:[[3800,9221]],  R:'1.5K-2.5K'},
-    {n:'SEGUE-2',  px:3866,  arms:[[3786,9219]],  R:'1.5K-2.5K'},
-    {n:'GALAH DR3',px:16384, arms:[[4714,4902],[5649,5873],[6478,6736],[7585,7887]], R:'28K-34K'},
-    {n:'APOGEE',   px:7514,  arms:[[15152,16944]], R:'~22.5K'},
-  ];
-  // token centre wavelengths: pixels split evenly across arms, log-uniform within an arm
-  S.forEach(s => {
-    s.T = Math.floor(s.px / P);
-    const per = s.T / s.arms.length; s.lam = [];
-    s.arms.forEach(([a, b]) => { for (let k = 0; k < per; k++) s.lam.push(a * Math.exp((k + .5) / per * Math.log(b / a))); });
-    s.ha = -1; let best = Infinity;
-    s.lam.forEach((l, k) => { const [a, b] = s.arms[Math.floor(k / per)];
-      if (HA >= a && HA <= b && Math.abs(l - HA) < best) { best = Math.abs(l - HA); s.ha = k; } });
+  const G = 12, LMIN = 3500, LMAX = 17000, LR = Math.log(LMAX / LMIN);
+  const SM = [{n:'Instrument A (coarse)', T:5, a:3800, b:9200}, {n:'Instrument B (fine)', T:10, a:3600, b:9800}, {n:'Instrument C (infrared)', T:7, a:15000, b:17000}];
+  SM.forEach(s => {
+    s.edge = k => s.a * Math.exp(k / s.T * Math.log(s.b / s.a));
+    s.cells = [];
+    for (let g = 0; g < G; g++) { const c = LMIN * Math.exp((g + .5) / G * LR); if (c >= s.a && c <= s.b) s.cells.push(g); }
   });
-  const TMAX = Math.max(...S.map(s => s.T));
+  const TMAX = Math.max(...SM.map(s => s.T));
+  const share = (num, den) => Math.round(100 * num / den);
+  const LANES = [
+    {name:'OmniSpectra', d:['Native patches,', 'log-λ position, masked pads'], len:TMAX,
+     m:'100%'},
+    {name:'Index-based, no mask', d:['Native patches,', 'index position, pads attended'], len:TMAX,
+     m: share(SM.reduce((t, s) => t + s.T * s.T, 0), SM.length * TMAX * TMAX) + '%'},
+    {name:'Fixed-grid projection', d:['Resampled to one shared grid,', 'filler attended, detail lost'], len:G,
+     m: share(SM.reduce((t, s) => t + s.cells.length ** 2, 0), SM.length * G * G) + '%'},
+  ];
   const cv = document.getElementById('demo'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
-  const L = 290, Rp = 40, PW = W - L - Rp, top = 30, rowH = 80;
-  const L0 = Math.log(3400), L1 = Math.log(17400);
-  const xLog = l => L + PW * (Math.log(l) - L0) / (L1 - L0);
-  const xIdx = k => L + PW * (k + .5) / TMAX;
-  let m = 1, target = 1, sel = 0;
+  const X0 = 400, AW = W - X0 - 30, LH = 395, TOP = 60;
+  const xl = l => X0 + AW * Math.log(l / LMIN) / LR;
+  const STOPS = [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+  const cmap = t => { t = Math.min(1, Math.max(0, t)) * (STOPS.length - 1); const i = Math.min(STOPS.length - 2, Math.floor(t)), f = t - i;
+    return 'rgb(' + STOPS[i].map((v, j) => Math.round(v + f * (STOPS[i + 1][j] - v))).join(',') + ')'; };
+  const lamT = l => Math.log(l / LMIN) / LR;
+  const PAD_MASK = '#e5e7eb', PAD_BAD = '#f87171', REAL = '#2563eb';
+  const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+  const lerp = (a, b, t) => a + (b - a) * t;
 
+  // rect of cell j (token index or grid cell) of sample s in lane li at integer stage k
+  function rect(li, s, j, k, y){
+    const L = LANES[li], h = 30;
+    if (li < 2) {
+      if (k === 0) { const x0 = j < s.T ? xl(s.edge(j)) : xl(s.b); const x1 = j < s.T ? xl(s.edge(j + 1)) : xl(s.b); return [x0, y, Math.max(1, x1 - x0), h]; }
+      const cw = (k === 1 ? AW : AW * .5) / L.len; return [X0 + j * cw, y, cw, h];
+    }
+    const cw = (k === 2 ? AW * .5 : AW) / G; return [X0 + j * cw, y, cw, h];
+  }
+  function curve(s, y, alpha){
+    if (alpha <= 0) return;
+    ctx.strokeStyle = `rgba(17,24,39,${alpha * .7})`; ctx.lineWidth = 1.5; ctx.beginPath();
+    for (let i = 0; i <= 400; i++) { const l = s.a * Math.exp(i / 400 * Math.log(s.b / s.a)), x = xl(l);
+      const v = Math.sin(l / 410) * .35 + Math.sin(l / 97) * .2 + .9 * Math.exp(-(((l - 6563) / 60) ** 2)) - .6 * Math.exp(-(((l - 15900) / 40) ** 2));
+      i ? ctx.lineTo(x, y - 46 - 9 * v) : ctx.moveTo(x, y - 46 - 9 * v); }
+    ctx.stroke();
+  }
+  let st = 0, target = 0, playing = true, last = performance.now(), hold = 0;
   function draw(){
     ctx.clearRect(0, 0, W, H);
-    S.forEach((s, i) => {
-      const y = top + rowH * i + rowH / 2;
-      if (i === sel) { ctx.fillStyle = '#eef4ff'; ctx.fillRect(0, y - rowH / 2, W, rowH); }
-      ctx.fillStyle = i === sel ? '#1e3a8a' : '#111827'; ctx.font = '600 30px Inter, sans-serif'; ctx.fillText(s.n, 20, y - 2);
-      ctx.fillStyle = '#6b7280'; ctx.font = '25px Inter, sans-serif'; ctx.fillText(s.T + ' tokens', 20, y + 28);
-      ctx.strokeStyle = i === sel ? '#1a56db' : '#94a3b8'; ctx.lineWidth = 1.6; ctx.beginPath();
-      s.lam.forEach((l, k) => { const x = (1 - m) * xIdx(k) + m * xLog(l); ctx.moveTo(x, y - 18); ctx.lineTo(x, y + 18); });
-      ctx.stroke();
-      if (s.ha >= 0) { const x = (1 - m) * xIdx(s.ha) + m * xLog(s.lam[s.ha]);
-        ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(x, y - 27, 8, 0, 7); ctx.fill(); }
+    const k0 = Math.floor(Math.min(st, 1.999)), t = ease(st - k0);
+    LANES.forEach((L, li) => {
+      const top = TOP + li * LH;
+      if (li) { ctx.fillStyle = '#e5e7eb'; ctx.fillRect(20, top - 22, W - 40, 2); }
+      ctx.fillStyle = li === 0 ? '#1e3a8a' : '#111827'; ctx.font = '600 30px Inter, sans-serif'; ctx.fillText(L.name, 20, top + 30);
+      ctx.fillStyle = '#4b5563'; ctx.font = '24px Inter, sans-serif'; L.d.forEach((d, i) => ctx.fillText(d, 20, top + 66 + 30 * i));
+      const ma = Math.max(0, st - 1);
+      ctx.fillStyle = `rgba(17,24,39,${.35 + .65 * ma})`; ctx.font = '24px Inter, sans-serif'; ctx.fillText('Real-data attention', 20, top + 170);
+      ctx.fillStyle = li === 0 ? `rgba(37,99,235,${.35 + .65 * ma})` : `rgba(220,38,38,${.35 + .65 * ma})`;
+      ctx.font = '700 44px Inter, sans-serif'; ctx.fillText(L.m, 20, top + 220);
+      if (li === 2) { const s = SM[2]; ctx.fillStyle = '#4b5563'; ctx.font = '22px Inter, sans-serif';
+        ctx.fillText(`Instrument C: ${s.T} tokens → ${s.cells.length} cell`, 20, top + 262); }
+
+      SM.forEach((s, si) => {
+        const y = top + 50 + si * 108;
+        ctx.fillStyle = '#374151'; ctx.font = '25px Inter, sans-serif';
+        ctx.fillText(s.n, X0, y - 10);
+        curve(s, y, 1 - Math.min(1, st) * 1.5);
+        const n = L.len;
+        for (let j = 0; j < n; j++) {
+          let col, alpha = 1;
+          if (li < 2) {
+            if (j < s.T) col = li === 0 ? cmap(lamT(Math.sqrt(s.edge(j) * s.edge(j + 1)))) : cmap(j / (TMAX - 1));
+            else { col = li === 0 ? PAD_MASK : PAD_BAD; alpha = Math.min(1, st); }
+          } else {
+            col = s.cells.includes(j) ? cmap((j + .5) / G) : PAD_BAD;
+            if (!s.cells.includes(j)) alpha = Math.min(1, .25 + st);
+          }
+          if (alpha <= 0) continue;
+          const a = rect(li, s, j, k0, y), b = rect(li, s, j, Math.min(2, k0 + 1), y);
+          ctx.globalAlpha = alpha; ctx.fillStyle = col;
+          ctx.fillRect(lerp(a[0], b[0], t), y, Math.max(1, lerp(a[2], b[2], t) - 4), 30);
+        }
+        ctx.globalAlpha = 1;
+        // attention map for this sample
+        const aa = Math.max(0, st - 1); if (aa > 0) {
+          const S = 84, ax = X0 + AW * .56 + si * (S + 70), ay = top + 40 + 40;
+          ctx.globalAlpha = aa;
+          if (si === 0) { ctx.fillStyle = '#6b7280'; ctx.font = '22px Inter, sans-serif'; }
+          ctx.fillStyle = li === 0 ? PAD_MASK : PAD_BAD; ctx.fillRect(ax, ay, S * 1.6, S * 1.6);
+          ctx.fillStyle = REAL;
+          if (li < 2) { const v = S * 1.6 * s.T / n; ctx.fillRect(ax, ay, v, v); }
+          else { const o = S * 1.6 * s.cells[0] / G, v = S * 1.6 * s.cells.length / G; ctx.fillRect(ax + o, ay + o, Math.max(1.5, v), Math.max(1.5, v)); }
+          ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.5; ctx.beginPath();
+          for (let q = 1; q < n; q++) { const u = S * 1.6 * q / n; ctx.moveTo(ax + u, ay); ctx.lineTo(ax + u, ay + S * 1.6); ctx.moveTo(ax, ay + u); ctx.lineTo(ax + S * 1.6, ay + u); }
+          ctx.stroke(); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.strokeRect(ax, ay, S * 1.6, S * 1.6);
+          ctx.fillStyle = '#374151'; ctx.font = '22px Inter, sans-serif'; ctx.font = '25px Inter, sans-serif'; ctx.fillText(String.fromCharCode(65 + si), ax + S * .8 - 7, ay + S * 1.6 + 32);
+          ctx.globalAlpha = 1;
+        }
+      });
+      if (st < 1) { // wavelength axis under the rows
+        const ya = top + 50 + 3 * 108 - 22; ctx.globalAlpha = 1 - st; ctx.fillStyle = '#9ca3af'; ctx.font = '20px JetBrains Mono, monospace';
+        [4000, 6000, 9000, 12000, 16000].forEach(l => ctx.fillText(l + ' Å', xl(l) - 40, ya + 6)); ctx.globalAlpha = 1;
+      } else {
+        const ya = top + 50 + 3 * 108 - 22; ctx.globalAlpha = Math.min(1, st - .5); ctx.fillStyle = '#9ca3af'; ctx.font = '20px JetBrains Mono, monospace';
+        ctx.fillText('sequence position →', X0, ya + 6); ctx.globalAlpha = 1;
+      }
     });
-    const yb = top + rowH * S.length + 10;
-    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L, yb); ctx.lineTo(W - Rp, yb); ctx.stroke();
-    ctx.font = '24px JetBrains Mono, monospace';
-    if (m > .5) {
-      ctx.fillStyle = `rgba(107,114,128,${(m - .5) * 2})`;
-      [4000, 5000, 6563, 8000, 10000, 13000, 16000].forEach(l => { const x = xLog(l); ctx.fillRect(x, yb, 1.5, 10); ctx.fillText((l === 6563 ? 'Hα ' : '') + l + ' Å', x - (l === 6563 ? 70 : 42), yb + 38); });
-      ctx.fillText('log wavelength', W - Rp - 200, yb + 76);
-      ctx.strokeStyle = `rgba(220,38,38,${(m - .5) * 1.2})`; ctx.setLineDash([6, 6]); ctx.beginPath();
-      ctx.moveTo(xLog(HA), top); ctx.lineTo(xLog(HA), yb); ctx.stroke(); ctx.setLineDash([]);
-    } else {
-      ctx.fillStyle = `rgba(107,114,128,${(.5 - m) * 2})`;
-      [0, 128, 256, 384, 512].forEach(k => { const x = L + PW * k / TMAX; ctx.fillRect(x, yb, 1.5, 10); ctx.fillText(String(k), x - 14, yb + 38); });
-      ctx.fillText('token index', W - Rp - 170, yb + 76);
-    }
+    // legend
+    const ly = H - 20; ctx.font = '25px Inter, sans-serif';
+    [[REAL, 'real × real'], [PAD_BAD, 'padding / filler, attended'], [PAD_MASK, 'padding, masked']].forEach(([c, txt], i) => {
+      const x = X0 + i * 380; ctx.fillStyle = c; ctx.fillRect(x, ly - 18, 22, 22); ctx.fillStyle = '#374151'; ctx.fillText(txt, x + 32, ly); });
   }
-  function readout(){
-    const s = S[sel], fmt = n => n.toLocaleString('en-US');
-    document.getElementById('r-name').textContent = s.n;
-    document.getElementById('r-wl').textContent = s.arms[0][0] + '-' + s.arms[s.arms.length - 1][1] + ' Å' + (s.arms.length > 1 ? ' (4 arms)' : '') + ', R ' + s.R;
-    document.getElementById('r-px').textContent = fmt(s.px);
-    document.getElementById('r-tok').textContent = fmt(s.T) + ' (' + P + '× shorter)';
+  const btns = [...document.querySelectorAll('.demo .seg [data-st]')], bp = document.getElementById('b-play');
+  const mark = () => btns.forEach(b => b.classList.toggle('on', +b.dataset.st === Math.round(target)));
+  btns.forEach(b => b.onclick = () => { playing = false; bp.textContent = 'Play'; target = +b.dataset.st; mark(); });
+  bp.onclick = () => { playing = !playing; bp.textContent = playing ? 'Pause' : 'Play'; };
+  function tick(now){
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (Math.abs(target - st) > 1e-3) { st += Math.sign(target - st) * Math.min(Math.abs(target - st), dt / 1.4); hold = 0; }
+    else if (playing) { hold += dt; if (hold > 2.4) { target = target >= 2 ? 0 : target + 1; if (target === 0) st = 0; mark(); hold = 0; } }
+    draw(); requestAnimationFrame(tick);
   }
-  function animate(){
-    const d = target - m;
-    if (Math.abs(d) < .01) { m = target; draw(); return; }
-    m += d * .15; draw(); requestAnimationFrame(animate);
-  }
-  const bI = document.getElementById('m-idx'), bL = document.getElementById('m-log');
-  function setMode(v){ target = v; bI.classList.toggle('on', v === 0); bL.classList.toggle('on', v === 1); animate(); }
-  bI.onclick = () => setMode(0); bL.onclick = () => setMode(1);
-  cv.addEventListener('click', e => {
-    const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) * H / r.height;
-    const i = Math.floor((y - top) / rowH); if (i >= 0 && i < S.length) { sel = i; readout(); draw(); }
-  });
-  readout(); draw();
-  if (document.fonts) document.fonts.ready.then(draw);
+  mark(); requestAnimationFrame(tick);
 })();
 </script>
 </body>

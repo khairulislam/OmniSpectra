@@ -1,93 +1,110 @@
-# OmniSpectra
+# OmniSpectra: A Unified Foundation Model for Universal Spectra Representation Learning
 
-Code for OmniSpectra, a masked-autoencoder foundation model for astronomical spectra from instruments with different wavelength grids and resolutions. The model anchors both the positional code and the reconstruction query to physical wavelength $\lambda$ instead of pixel or patch index.
+[![AAAI 2027](https://img.shields.io/badge/AAAI-2027-blue?style=flat-square)](https://arxiv.org/abs/2601.15351)
+[![arXiv](https://img.shields.io/badge/arXiv-2601.15351-b31b1b?style=flat-square)](https://arxiv.org/abs/2601.15351)
+[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
-This repository is released in phases. It currently contains the model, the data pipeline and the pretraining entry point. Downstream evaluation code will follow.
+```bibtex
+@inproceedings{islam2027omnispectra,
+  title         = {OmniSpectra: A Unified Foundation Model for Universal
+                   Spectra Representation Learning},
+  author        = {Islam, Md Khairul and Xia, Zeyu and Bolton, Adam S.
+                   and Fox, Judy},
+  booktitle     = {Proceedings of the AAAI Conference on Artificial
+                   Intelligence},
+  year          = {2027},
+  eprint        = {2601.15351},
+  archivePrefix = {arXiv}
+}
+```
 
-## Model
+---
 
-OmniSpectra has three components, each of which the paper's ablation swaps for a conventional alternative.
+## Overview
 
-| Component | Reported setting | Ablation setting (config override) |
-|---|---|---|
-| Tokenizer | Attention-pooled patches of $P=32$ pixels (`patcher_mode=wavelength_anchored`) | Mean pooling of linearly projected pixels (`patcher_mode=linear`) |
-| Positional code | Sinusoid of $\log\lambda - \log\lambda_0$ added to each token, plus rotary rotation of attention queries and keys by the same coordinate (`pos_encoding=log_lambda_hybrid`) | Learned embedding of patch index (`pos_encoding=index`) |
-| Decoder | Implicit Fourier decoder queried at every native wavelength (`use_implicit_decoder=true`) | One value per patch, broadcast over its pixels (`use_implicit_decoder=false`) |
-| LSF gate | Fourier basis attenuated above the instrument line-spread-function (LSF) resolution (`use_lsf_bandlimited_decoder=true`) | No gate (`use_lsf_bandlimited_decoder=false`) |
+OmniSpectra is a masked-autoencoder foundation model for astronomical spectra from instruments with different wavelength grids and resolutions. It anchors the positional code and the reconstruction query to physical wavelength $\lambda$ instead of pixel index, so every spectrum is used at its native resolution without resampling. Spectra are 1D signals of flux over wavelength, and different instruments sample them on different grids.
 
-The encoder has 6 layers of width 384 and the decoder has 4 layers of width 128. Pretraining masks 50% of the valid patches and minimizes an inverse-variance-weighted $\chi^2$ on the masked pixels.
+- **12.2M** parameters, against 314M for AION-1 and 370M for AstroCLIP
+- **1,387** spectra/s on DESI, against 172 spectra/s for AION-1
+- **6 / 6** stellar-parameter tasks and **3 / 3** classification tasks with the best score, against seven baselines
 
-## Setup
+---
+
+## Method
+
+<p align="center">
+  <em><strong>Fig. 1. Architecture.</strong> The tokenizer groups every $P=32$ native pixels into one token, so sequence length follows the instrument. The encoder places each token in continuous $\log\lambda$ space with a sinusoidal code and rotary rotation of attention queries and keys. A cross-attention Fourier decoder reconstructs the flux at every native wavelength, and a line-spread-function (LSF) gate attenuates frequencies above the instrument resolution.</em>
+  <br><br>
+  <img src="docs/figures/architecture.png" alt="OmniSpectra architecture" width="600"/>
+</p>
+
+A redshift (a Doppler-like stretch of the spectrum) multiplies every wavelength by the same factor $(1+z)$, which is a constant shift in $\log\lambda$. With rotary embeddings on $\log\lambda$, this shift cancels in relative token distances. Pretraining masks 50% of the valid patches and minimizes an inverse-variance-weighted $\chi^2$ on the masked pixels. The encoder has 6 layers of width 384 and the decoder has 4 layers of width 128.
+
+---
+
+## Experiments
+
+The encoder is frozen and a cross-attention pooling head is trained per task. Results are averaged over 5 seeds.
+
+<p align="center">
+  <em><strong>Fig. 2. Inference on identical DESI batches</strong> (batch size 64). Throughput, peak GPU memory and parameters active on spectral input. OmniSpectra reaches the highest throughput of all models. Its native-resolution tokens give shorter sequences than per-pixel and fixed-length baselines, which also lowers peak memory.</em>
+  <br><br>
+  <img src="docs/figures/inference_benchmark_desi.png" alt="Inference throughput, memory and parameters on DESI" width="600"/>
+</p>
+
+<p align="center">
+  <em><strong>Fig. 3. Cross-instrument transfer.</strong> Average $R^2$ after pretraining on SDSS only and evaluating on DESI and near-infrared APOGEE. Both wavelength-encoding models stay robust, and OmniSpectra has the higher average. The index-based Perceiver degrades sharply on redshift prediction.</em>
+  <br><br>
+  <img src="docs/figures/cross_instrument_transfer_avg_equal.png" alt="Cross-instrument transfer" width="380"/>
+</p>
+
+---
+
+## Dataset
+
+Pretraining uses eight spectroscopic surveys, about 6.4M spectra in total, obtained from the [Multimodal Universe](https://github.com/MultimodalUniverse/MultimodalUniverse) collection. Each survey enters at its own pixel grid, so sequence length varies across sources.
+
+| Survey | Spectra | Pixels | Wavelength (Å) | Resolution $R$ | Targets |
+|---|---|---|---|---|---|
+| DESI EDR | 1.0M | 7,781 | 3600–9824 | 2K–5.5K | Galaxies, quasars, stars |
+| SDSS Legacy | 806K | 3,865 | 3788–9222 | 1.5K–2.5K | Galaxies, quasars |
+| BOSS | 2.0M | 4,651 | 3568–10387 | 1.5K–2.6K | Red galaxies, quasars |
+| eBOSS | 1.1M | 4,616 | 3583–10370 | 1.5K–2.6K | Quasars, emission-line galaxies |
+| SEGUE-1 | 213K | 3,851 | 3800–9221 | 1.5K–2.5K | Stars |
+| SEGUE-2 | 111K | 3,866 | 3786–9219 | 1.5K–2.5K | Stars |
+| GALAH DR3 | 588K | 16,384 | 4714–7887 | 28K–34K | Stars |
+| APOGEE | 620K | 7,514 | 15152–16944 | ~22.5K | Stars |
+
+Pixels is the native pixel count per spectrum. $R=\lambda/\Delta\lambda$ is the nominal spectral resolution (K $=10^3$).
+
+---
+
+## Installation
 
 ```bash
+git clone https://github.com/khairulislam/OmniSpectra.git
+cd OmniSpectra
 pip install -r requirements.txt
-```
-
-## Data
-
-Set `paths.data_dir` (or the `OMNISPECTRA_DATA_DIR` environment variable) to a directory with one sub-folder per survey: `desi`, `sdss`, `apogee_sdss_ii` and `galah`. Each sub-folder holds HDF5 files that the readers in `data/dataset.py` load. Each spectrum provides flux, wavelength, inverse variance, a pixel mask and the LSF width. The GALAH reader expects the HDF5 layout written by the GALAH DR3 builder of the [Multimodal Universe](https://github.com/MultimodalUniverse/MultimodalUniverse) project.
-
-`data/collator.py` normalizes each spectrum, applies arcsinh compression, and splits it into patches of $P$ native pixels, so sequence length varies by survey. `GroupedSpectrumloader` draws every training batch from a single survey, with survey $s$ chosen with probability proportional to $n_s^{\alpha}$ (`sampling_alpha`).
-
-## Pretraining
-
-```bash
-# all four surveys: 40K steps, global batch 192 (96 x 2 accumulation steps x 1 GPU)
 python train.py experiment=omnispectra
-
-# SDSS only, for the cross-survey generalization test
-python train.py experiment=omnispectra_sdss
-
-# one ablation arm
-python train.py experiment=omnispectra model.pos_encoding=index
 ```
 
-When training on more than one GPU, lower `trainer.accumulate_grad_batches` to keep the global batch at 192. Training logs `val_gap`, the mean over surveys of the normalized excess mean squared error, and checkpoints on it. The pixel-pooled `val_loss` is dominated by the noisiest survey.
+Data layout, ablation overrides, multi-GPU settings and the downstream probes are in the [reproduction guide](docs/reproduce.md). Run the tests with `python -m pytest tests`.
 
-## Downstream probes
+---
 
-A downstream task freezes the pretrained encoder and trains a small head on its tokens. Two steps:
+## Acknowledgments
 
-1. `downstream.embed` runs the encoder over labelled HDF5 files and caches the tokens. Each file holds `spectrum_flux`, `spectrum_lambda`, `spectrum_ivar`, `spectrum_mask`, `spectrum_lsf_sigma`, and one array per target.
-2. `downstream.probe` trains a learnable-query cross-attention layer and an MLP on the cached tokens. It holds out 10% of the training file for model selection and evaluates the test file once.
+We acknowledge support from the **National Science Foundation** under Cooperative Agreement 2421782, the **Simons Foundation** through award MPS-AI-00010515, and NSF Simons Cosmic AI Seed Grant AWD-006703. We are grateful for the resources and support provided by UVA Research Computing.
 
-```bash
-python -m downstream.embed --checkpoint model.ckpt --targets Z_HP \
-    --input train.hdf5 test.hdf5 --output cache/train.hdf5 cache/test.hdf5
-python -m downstream.probe --train cache/train.hdf5 --test cache/test.hdf5 \
-    --targets Z_HP --relative --output results/redshift.json
-```
-
-`--relative` reports redshift residuals as $(z_\mathrm{pred} - z_\mathrm{true}) / (1 + z_\mathrm{true})$. Pass several names to `--targets` for multi-output tasks such as stellar parameters.
-
-### Stellar parameters from DESI MWS
-
-`data_prep.merge_desi_mws` pairs DESI spectra with FERRE `TEFF`, `LOGG` and `FEH` from the DESI EDR MWS catalog (`mwsall-pix-fuji.fits`), keeping `RVS_WARN == 0` and physical labels. It writes `desi_mws_train.hdf5` and `desi_mws_test.hdf5`, which `downstream.embed` accepts directly.
-
-```bash
-python -m data_prep.merge_desi_mws --desi-root $DATA/desi --mws-fits mwsall-pix-fuji.fits --save-dir $DATA/merged_desi_mws
-python -m downstream.embed --checkpoint model.ckpt --targets TEFF LOGG FEH \
-    --input $DATA/merged_desi_mws/desi_mws_{train,test}.hdf5 --output cache/mws_train.hdf5 cache/mws_test.hdf5
-python -m downstream.probe --train cache/mws_train.hdf5 --test cache/mws_test.hdf5 --targets TEFF LOGG FEH
-```
-
-### Stellar parameters from APOGEE
-
-The paper's APOGEE result uses a 12,500-spectrum random sample of APOGEE DR17 (ASPCAP `teff`, `logg`, `fe_h`), split 80/20, and averages five runs. `data_prep.sample_apogee` draws one run's sample; run it with `--seed 43` to `--seed 47`. The probe regresses $\log_{10} T_\mathrm{eff}$, `LOGG` and `FEH`, and reports $R^2$ in that space and $\sigma_\mathrm{MAD}$ in K and dex.
-
-```bash
-python -m data_prep.sample_apogee --root $DATA/apogee_sdss_ii --save-dir $DATA/apogee_probe_s43 --seed 43
-python -m downstream.embed --checkpoint model.ckpt --targets TEFF LOGG FEH --max-seq-len 400 \
-    --input $DATA/apogee_probe_s43/apogee_{train,test}.hdf5 --output cache/apogee_train.hdf5 cache/apogee_test.hdf5
-python -m downstream.probe --train cache/apogee_train.hdf5 --test cache/apogee_test.hdf5 \
-    --targets TEFF LOGG FEH --log-targets TEFF --seed 43
-```
-
-## Tests
-
-```bash
-python -m pytest tests
-```
+<p align="center">
+  <img src="docs/logos/uva_logo_primary.png" alt="University of Virginia" height="48"/>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/logos/NSF-Symbol.png" alt="National Science Foundation" height="72"/>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/logos/Cosmic-AI-Formal.jpg" alt="Cosmic-AI" height="72"/>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/logos/Simons-Foundation-Logo_blue.png" alt="Simons Foundation" height="48"/>
+</p>
 
 ## License
 
