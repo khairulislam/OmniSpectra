@@ -4,15 +4,14 @@ in which positional encoding and reconstruction are defined on the physical
 coordinate lambda rather than on pixel or patch index.
 
 Positional encoding is a patcher-independent choice
-(`pos_encoding = "log_lambda" | "log_lambda_hybrid" | "index" | "none"`), so
-wavelength-anchored position can be compared against index-based position with
-everything else held fixed.
+(`pos_encoding = "log_lambda_hybrid" | "index"`), so wavelength-anchored position
+can be compared against index-based position with everything else held fixed.
 """
 
 from __future__ import annotations
 
 import math
-from typing import Optional
+from typing import Callable, Optional
 
 import lightning as L
 import torch
@@ -25,15 +24,9 @@ from models.modules import (
     _init_by_depth,
     create_attention_mask,
 )
-from models.spectral_encodings import (
-    _log_spaced_omega,
-    sinusoidal_from_omega,
-)
+from models.spectral_encodings import _log_spaced_omega, sinusoidal_from_omega
 from models.omnispectra_modules import (
-    LinearPatcher as _LinearPatcher,
-    SpectraPatcher,
-    SinusoidalPatcher,
-    FlattenPatcher,
+    LinearPatcher,
     WavelengthAnchoredPatcher,
     ImplicitContinuousDecoder,
     SimpleCrossAttnDecoder,
@@ -46,54 +39,23 @@ from models.omnispectra_modules import (
 
 
 # ============================================================================
-# 2. POSITIONAL ENCODING — the central ablation axis
-# ----------------------------------------------------------------------------
-# Supported modes, independent of patcher choice:
-#   "log_lambda"      — sinusoid of log(lambda) - log(lambda_0), a fixed
-#                  global anchor, ADDED to the token. Grid-invariant: the
-#                  same physical wavelength produces the same code regardless
-#                  of instrument. Reported model's setting.
+# 2. POSITIONAL ENCODING
+# ============================================================================
+#
+# OmniSpectra `pos_encoding`:
+#   "log_lambda_hybrid" — reported model. An additive sinusoid of
+#                  log(lambda_bar) - log(lambda_0) per patch, where lambda_bar
+#                  is the patch's masked-mean wavelength and lambda_0 a fixed
+#                  global anchor, so the code is grid-invariant across
+#                  instruments; plus rotary (RoPE) rotation of the encoder
+#                  attention queries/keys by the same coordinate. The additive
+#                  term keeps the absolute (observer-frame) wavelength
+#                  available to the pooled embedding; the rotation makes
+#                  attention scores depend on log-wavelength differences.
 #   "index"           — learned embedding indexed by patch rank (standard
-#                  ViT/BERT/Perceiver-style absolute position). Conflates
-#                  physical wavelength with instrument-specific pixel
-#                  density; this is the competitor the paper's central claim
-#                  is measured against.
-#   "none"            — no positional signal added. Lower-bound ablation.
-#   "log_lambda_rope" — same log(lambda) - log(lambda_0) anchor, but injected
-#                  ONLY as a rotation of encoder self-attention queries/keys
-#                  (see apply_rope in models/modules.py), never added to the
-#                  token. A shared redshift shift of an object's spectrum is
-#                  then an additive constant on every patch's position, which
-#                  cancels out of the pairwise differences attention actually
-#                  sees. This gives the positional phase in attention a
-#                  relative-coordinate bias; it is not an end-to-end
-#                  redshift-invariance guarantee, since token content and
-#                  sampling can also change under redshifting.
-#                  Removing the additive coordinate also weakens access to
-#                  absolute observer-frame information in pooled embeddings,
-#                  which can hurt downstream redshift regression.
-#   "log_lambda_hybrid" — both at once: the additive "log_lambda" token bias
-#                  (so absolute/observer-frame information still reaches the
-#                  pooled embedding, keeping redshift regression and any task
-#                  that benefits from the absolute frame intact) PLUS the same
-#                  rope rotation on top of encoder Q/K (so attention scores
-#                  also get relative-coordinate structure,
-#                  a bias for aligning homologous line features across
-#                  objects at different z). Not a strict equivariance
-#                  guarantee any more — Q/K are computed from content that
-#                  already contains the additive absolute position — but a
-#                  strictly additive inductive bias on top of the reported
-#                  model, worth testing empirically rather than assuming.
-#                  No redshift label is used by any of these modes.
-#   "linear_lambda" — additive absolute code using
-#                  (lambda - lambda_0) / lambda_0, without RoPE. This is the
-#                  no-RoPE control for isolating log- vs. linear-wavelength.
-#   "linear_lambda_hybrid" — "log_lambda_hybrid" with the coordinate
-#                  (lambda - lambda_0) / lambda_0 in place of
-#                  log(lambda) - log(lambda_0), for the additive code and RoPE.
-#                  The two agree to first order at the anchor, so the same
-#                  frequency span applies (periods 5.5-11000 A at 5500 A).
-#                  Ablates the logarithm against a Shen-style linear coordinate.
+#                  ViT/BERT-style absolute position). Ablation baseline.
+#
+# PositionalEncoding itself implements the additive part: "log_lambda" and "index".
 # ============================================================================
 
 class PositionalEncoding(nn.Module):
@@ -101,28 +63,25 @@ class PositionalEncoding(nn.Module):
         self,
         embed_dim: int,
         mode: str = "log_lambda",
-        max_patches: int = 2048,
+        max_patches: int = 1024,
         log_period_min: float = 1e-3,
         log_period_max: float = 2.0,
         anchor_angstrom: float = 5500.0,
     ):
         super().__init__()
-        valid_modes = ("log_lambda", "linear_lambda", "index", "none", "log_lambda_rope",
-                       "log_lambda_hybrid", "linear_lambda_hybrid")
-        if mode not in valid_modes:
-            raise ValueError(f"mode must be one of {valid_modes}, got {mode!r}")
+        if mode not in ("log_lambda", "index"):
+            raise ValueError(f"mode must be 'log_lambda' or 'index', got {mode!r}")
         self.mode = mode
         self.embed_dim = embed_dim
         self.anchor_log = math.log(anchor_angstrom)
-        self.linear_coord = mode in ("linear_lambda", "linear_lambda_hybrid")
 
-        if mode in ("log_lambda", "linear_lambda", "log_lambda_hybrid", "linear_lambda_hybrid"):
+        if mode == "log_lambda":
             self.register_buffer(
                 '_omega',
                 _log_spaced_omega(embed_dim, log_period_min, log_period_max, 'cpu', torch.float32),
                 persistent=False,
             )
-        elif mode == "index":
+        else:
             self.index_embed = nn.Embedding(max_patches, embed_dim)
             nn.init.trunc_normal_(self.index_embed.weight, std=0.02)
 
@@ -138,18 +97,11 @@ class PositionalEncoding(nn.Module):
         patch_index:  (B, T) integer patch rank; used by mode="index".
         Returns:      (B, T, embed_dim).
         """
-        if self.mode in ("none", "log_lambda_rope"):
-            # "log_lambda_rope": position is injected via rotary attention
-            # in the encoder (see OmniSpectra.encode), not added here.
-            B, T = lam_px.shape[:2]
-            return lam_px.new_zeros(B, T, self.embed_dim)
-
         if self.mode == "index":
             assert patch_index is not None, "pos_encoding='index' requires patch_index"
             idx = patch_index.clamp(min=0, max=self.index_embed.num_embeddings - 1)
             return self.index_embed(idx)
 
-        # log_lambda
         if pixel_valid is not None:
             pv = pixel_valid.float()
             lam_mean = (lam_px * pv).sum(-1) / pv.sum(-1).clamp(min=1.0)
@@ -159,9 +111,7 @@ class PositionalEncoding(nn.Module):
         return sinusoidal_from_omega(coord, self._omega.to(dtype=coord.dtype))
 
     def coord(self, log_lam: Tensor) -> Tensor:
-        """Anchored positional coordinate from log(lambda): log ratio, or linear offset."""
-        if self.linear_coord:
-            return torch.exp(log_lam - self.anchor_log) - 1.0
+        """Anchored positional coordinate: log(lambda) - log(lambda_0)."""
         return log_lam - self.anchor_log
 
 
@@ -179,208 +129,99 @@ class OmniSpectra(L.LightningModule):
     """
     Native-resolution spectroscopic foundation model.
 
-    Pretraining objective: masked reconstruction (chi^2 or MSE) at native
-    resolution. Downstream embedding: masked-mean (or CLS) pool over the
-    encoder output.
+    Pretraining objective: masked reconstruction (ivar-weighted chi^2) at native
+    resolution. Downstream embedding: masked-mean pool over the encoder output.
 
     Required batch keys:
-        patches:            (B, T, P, C)   intra-patch raw pixel channels (C=1 typical)
+        patches:            (B, T, P, C)   intra-patch raw pixel channels (C=1)
         pixel_valid:        (B, T, P)      per-pixel validity inside each patch
         patch_valid:        (B, T)         per-patch validity (padding flag)
         spectrum_lambda:    (B, T, P)      per-pixel wavelength (Angstrom)
-        spectrum_lsf_sigma: (B, T, P)      per-pixel LSF sigma (Angstrom), optional
-        spectrum_ivar:      (B, T, P)      per-pixel inverse variance, optional
+        spectrum_lsf_sigma: (B, T, P)      per-pixel LSF sigma (Angstrom), required
+                                           when use_lsf_bandlimited_decoder=True
 
-    Central ablation axis:
-        pos_encoding — "log_lambda" (reported) | "index" | "none"
-
-    Other ablation axes:
-        patcher_mode             — "wavelength_anchored" (reported) | "spectra" | "linear" | "sinusoidal"
-        use_implicit_decoder     — Fourier-feature decoder vs. linear (step-function) decoder
+    The four components compared in the paper's ablation:
+        patcher_mode                — "wavelength_anchored" (attention pooling) | "linear" (mean pooling)
+        pos_encoding                — "log_lambda_hybrid" (log-lambda + RoPE) | "index"
+        use_implicit_decoder        — Fourier-feature decoder | per-patch broadcast decoder
         use_lsf_bandlimited_decoder — gate the Fourier basis by the instrument's LSF
-        use_chi2_loss            — IVAR-weighted chi^2 vs. plain MSE
+                                      (ignored when use_implicit_decoder=False)
     """
-
-    # Minor tunables accepted via **kwargs (name -> default), collected here
-    # so every default lives in one place. Keeping these out of the explicit
-    # signature means adding a new one won't break `load_from_checkpoint` on
-    # checkpoints saved before it existed.
-    _KWARG_DEFAULTS = dict(
-        patch_channels=1,
-        intra_patch_fourier_features=0,
-        weight_decay=0.05,
-        pe_log_period_min=1e-3,
-        pe_log_period_max=2.0,
-        pe_anchor_angstrom=5500.0,
-        max_patches=2048,
-        fourier_period_min=1e-4,
-        fourier_period_max=1.0,
-        patcher_pool_mode="attn",
-        patcher_pool_position_aware=False,
-        patcher_pool_position_freeze=False,
-        flatten_patch_size=32,
-        pad_as_data=False,
-        chi2_sys_sigma=0.0,
-    )
 
     def __init__(
         self,
-        encoder_embed_dim: int = 512,
+        encoder_embed_dim: int = 384,
         num_encoder_layers: int = 6,
-        encoder_num_heads: int = 8,
+        encoder_num_heads: int = 6,
         mlp_ratio: float = 4.0,
         dropout: float = 0.0,
-        decoder_embed_dim: int = 256,
-        decoder_num_heads: int = 8,
+        decoder_embed_dim: int = 128,
+        decoder_num_heads: int = 4,
+        num_decoder_layers: int = 4,
         mask_ratio: float = 0.5,
-        lr: float = 1e-4,
-        # --- patcher ---
+        chi2_sys_sigma: float = 0.05,
         patcher_mode: str = "wavelength_anchored",
-        # --- positional encoding ---
-        pos_encoding: str = "log_lambda",
-        # --- decoder ---
+        pos_encoding: str = "log_lambda_hybrid",
         use_implicit_decoder: bool = True,
-        use_lsf_bandlimited_decoder: bool = False,
-        use_chi2_loss: bool = True,
-        num_decoder_layers: int = 0,
-        decoder_block_type: str = "transformer",
-        decoder_head_type: str = "mlp",     # "mlp" | "linear_coord"
-        decoder_hard_cutoff: bool = False,
-        pooling_mode: str = "mean",
-        **kwargs,
+        use_lsf_bandlimited_decoder: bool = True,
+        patch_channels: int = 1,
+        pe_log_period_min: float = 1e-3,
+        pe_log_period_max: float = 2.0,
+        pe_anchor_angstrom: float = 5500.0,
+        max_patches: int = 1024,
+        fourier_period_min: float = 1e-4,
+        fourier_period_max: float = 1.0,
+        optimizer: Optional[Callable] = None,
+        lr_scheduler: Optional[Callable] = None,
     ):
         """
         Args:
-            encoder_embed_dim: Encoder token width.
-            num_encoder_layers: Number of encoder transformer blocks.
-            encoder_num_heads: Encoder attention heads.
-            mlp_ratio: Encoder MLP hidden-dim multiplier.
-            dropout: Dropout used in encoder, decoder, and patcher.
-            decoder_embed_dim: Decoder token width.
-            decoder_num_heads: Decoder cross-attention heads.
             mask_ratio: Fraction of valid patches masked out per step.
-            lr: AdamW learning rate.
-            patcher_mode: One of "wavelength_anchored" (reported model,
-                cross-attention pooling of raw pixels), "spectra" (intra-patch
-                Fourier features), "linear" (flatten + linear projection), or
-                "sinusoidal" (per-pixel absolute-lambda PE folded into pooling).
-            pos_encoding: Central ablation axis. One of "log_lambda" (reported;
-                sinusoid of log-wavelength relative to a fixed global anchor,
-                grid-invariant across instruments), "index" (learned embedding
-                by patch rank, standard ViT/BERT-style absolute position),
-                "none" (no positional signal; lower-bound ablation),
-                "log_lambda_rope" (same log-wavelength anchor, but rotating
-                encoder attention queries/keys instead of adding a token bias
-                — makes the positional phase depend only on log-lambda
-                differences within an object, giving a relative-coordinate
-                inductive bias without needing z as input. This does not
-                guarantee end-to-end redshift invariance, because token
-                content and sampling can change under redshifting; it also
-                discards the absolute-frame signal redshift regression needs),
-                or "linear_lambda" (additive linear-wavelength code without
-                RoPE), or "log_lambda_hybrid"
-                (the additive "log_lambda" token bias plus the same rotation
-                on top, so the absolute frame is retained while attention
-                additionally gets the redshift-invariant relative structure).
-            use_implicit_decoder: Fourier-feature continuous decoder vs. a
-                simple linear (step-function) cross-attention decoder.
-            use_lsf_bandlimited_decoder: Gate the Fourier basis by the
-                instrument's LSF (only applies when use_implicit_decoder=True).
-            use_chi2_loss: IVAR-weighted chi^2 loss vs. plain masked MSE.
-            num_decoder_layers: Extra decoder blocks after cross-attention.
-            decoder_block_type: One of "transformer" or "linear"; only used
-                when num_decoder_layers > 0.
-            pooling_mode: One of "mean" (masked-mean over encoder tokens) or
-                "cls" (dedicated CLS token).
-            **kwargs: Minor tunables with defaults in `_KWARG_DEFAULTS`:
-                patch_channels, intra_patch_fourier_features, weight_decay,
-                pe_log_period_min, pe_log_period_max, pe_anchor_angstrom,
-                max_patches, fourier_period_min, fourier_period_max,
-                patcher_pool_mode. The last selects the wavelength_anchored
-                patcher's pixel->token pooling: "attn" (reported, MHA),
-                "dotproduct" (single learned query, no k/v/o projections,
-                ~3x cheaper patcher), or "gated" (multi-head weight-only).
-                flatten_patch_size is P for patcher_mode="flatten".
-                pad_as_data=True is the zero-padding baseline: padded patches
-                enter the encoder as zero-flux tokens instead of being masked
-                out of attention; the loss still covers real pixels only.
-                chi2_sys_sigma adds a systematic noise floor to the chi^2
-                weights: w = ivar / (1 + ivar * chi2_sys_sigma^2).
+            chi2_sys_sigma: Systematic noise floor in the chi^2 weights,
+                w = ivar / (1 + ivar * chi2_sys_sigma^2).
+            pe_anchor_angstrom: Fixed global anchor wavelength lambda_0 (A).
+            max_patches: Table size for pos_encoding="index"; must be >= the
+                collator's max_seq_len.
+            fourier_period_min/max: Implicit decoder Fourier periods, in
+                log-lambda units (1e-4 ~ 30 km/s, 1.0 ~ continuum slope).
+            optimizer: Callable mapping parameters to an optimizer (a Hydra
+                `_partial_` config). Defaults to AdamW(lr=1e-4, weight_decay=0.01).
+            lr_scheduler: Optional callable mapping the optimizer to a scheduler,
+                stepped once per epoch.
+            (Remaining arguments are the usual width/depth settings.)
         """
         super().__init__()
-        unknown = set(kwargs) - set(self._KWARG_DEFAULTS)
-        if unknown:
-            raise TypeError(f"OmniSpectra got unexpected keyword argument(s): {sorted(unknown)}")
-        for name, default in self._KWARG_DEFAULTS.items():
-            kwargs.setdefault(name, default)
-        patch_channels = kwargs["patch_channels"]
-        intra_patch_fourier_features = kwargs["intra_patch_fourier_features"]
-        pe_log_period_min = kwargs["pe_log_period_min"]
-        pe_log_period_max = kwargs["pe_log_period_max"]
-        pe_anchor_angstrom = kwargs["pe_anchor_angstrom"]
-        max_patches = kwargs["max_patches"]
-        fourier_period_min = kwargs["fourier_period_min"]
-        fourier_period_max = kwargs["fourier_period_max"]
-        patcher_pool_mode = kwargs["patcher_pool_mode"]
-        patcher_pool_position_aware = kwargs["patcher_pool_position_aware"]
-        patcher_pool_position_freeze = kwargs["patcher_pool_position_freeze"]
-
-        if patcher_mode == "spectra" and intra_patch_fourier_features == 0:
-            intra_patch_fourier_features = 8
-        self.save_hyperparameters()
+        self.save_hyperparameters(ignore=["optimizer", "lr_scheduler"])
+        self.optimizer_factory = optimizer
+        self.scheduler_factory = lr_scheduler
         self._val_stats = {}
 
-        # --- Patcher ---
-        valid_patchers = ("wavelength_anchored", "spectra", "linear", "sinusoidal", "flatten")
-        if patcher_mode not in valid_patchers:
-            raise ValueError(f"patcher_mode must be one of {valid_patchers}, got {patcher_mode!r}")
         if patcher_mode == "wavelength_anchored":
-            self.patcher = WavelengthAnchoredPatcher(
-                in_channels=patch_channels, embed_dim=encoder_embed_dim, num_heads=4,
-                dropout=dropout, pool_mode=patcher_pool_mode,
-                pool_position_aware=patcher_pool_position_aware,
-                pool_position_freeze=patcher_pool_position_freeze,
-            )
-        elif patcher_mode == "spectra":
-            self.patcher = SpectraPatcher(
-                in_channels=patch_channels, embed_dim=encoder_embed_dim,
-                intra_patch_fourier=intra_patch_fourier_features,
-            )
-        elif patcher_mode == "sinusoidal":
-            self.patcher = SinusoidalPatcher(in_channels=patch_channels, embed_dim=encoder_embed_dim)
-        elif patcher_mode == "flatten":
-            self.patcher = FlattenPatcher(
-                in_channels=patch_channels, patch_size=kwargs["flatten_patch_size"],
-                embed_dim=encoder_embed_dim,
-            )
-        else:  # "linear"
-            self.patcher = _LinearPatcher(in_channels=patch_channels, embed_dim=encoder_embed_dim)
+            self.patcher = WavelengthAnchoredPatcher(in_channels=patch_channels, embed_dim=encoder_embed_dim)
+        elif patcher_mode == "linear":
+            self.patcher = LinearPatcher(in_channels=patch_channels, embed_dim=encoder_embed_dim)
+        else:
+            raise ValueError(f"patcher_mode must be 'wavelength_anchored' or 'linear', got {patcher_mode!r}")
+
+        if pos_encoding not in ("log_lambda_hybrid", "index"):
+            raise ValueError(f"pos_encoding must be 'log_lambda_hybrid' or 'index', got {pos_encoding!r}")
 
         # --- Positional encoding: independent of patcher choice ---
+        pe_mode = "index" if pos_encoding == "index" else "log_lambda"
         pe_kwargs = dict(
-            mode=pos_encoding, max_patches=max_patches,
+            mode=pe_mode, max_patches=max_patches,
             log_period_min=pe_log_period_min, log_period_max=pe_log_period_max,
             anchor_angstrom=pe_anchor_angstrom,
         )
         self.encoder_pos_enc = PositionalEncoding(encoder_embed_dim, **pe_kwargs)
-        # The decoder's cross-attention query needs an explicit, non-invariant
-        # position to know which wavelength to reconstruct, so it keeps the
-        # additive log-lambda scheme even when the encoder uses rotary; the
-        # hybrid mode already has an additive component so it needs no override.
-        decoder_pe_kwargs = dict(pe_kwargs)
-        # Linear-lambda modes ablate the encoder coordinate only; their decoder
-        # queries keep the reported log-lambda code.
-        if pos_encoding in ("log_lambda_rope", "linear_lambda", "linear_lambda_hybrid"):
-            decoder_pe_kwargs["mode"] = "log_lambda"
-        self.decoder_pos_enc = PositionalEncoding(decoder_embed_dim, **decoder_pe_kwargs)
+        # The decoder's cross-attention query needs an explicit position to know
+        # which wavelength to reconstruct, so it uses the same additive code.
+        self.decoder_pos_enc = PositionalEncoding(decoder_embed_dim, **pe_kwargs)
 
-        self.use_rope_pos = pos_encoding in ("log_lambda_rope", "log_lambda_hybrid", "linear_lambda_hybrid")
+        self.use_rope_pos = pos_encoding == "log_lambda_hybrid"
         if self.use_rope_pos:
             if encoder_embed_dim % encoder_num_heads != 0:
-                raise ValueError(
-                    "encoder_embed_dim must be divisible by encoder_num_heads "
-                    f"for pos_encoding={pos_encoding!r}"
-                )
+                raise ValueError("encoder_embed_dim must be divisible by encoder_num_heads for RoPE")
             head_dim = encoder_embed_dim // encoder_num_heads
             self.register_buffer(
                 "_rope_omega",
@@ -395,30 +236,13 @@ class OmniSpectra(L.LightningModule):
         ])
         self.encoder_norm = LayerNorm(encoder_embed_dim)
 
-        if pooling_mode == "cls":
-            self.cls_token = nn.Parameter(torch.zeros(1, 1, encoder_embed_dim))
-            nn.init.trunc_normal_(self.cls_token, std=0.02)
-        elif pooling_mode != "mean":
-            raise ValueError(f"pooling_mode must be 'mean' or 'cls', got {pooling_mode!r}")
-
         # --- Decoder ---
         self.decoder_embed = nn.Linear(encoder_embed_dim, decoder_embed_dim)
-
-        # These act through the implicit decoder's Fourier basis; fail loudly rather
-        # than silently no-op'ing an ablation the caller asked for.
-        if decoder_head_type != "mlp" and not use_implicit_decoder:
-            raise ValueError("decoder_head_type only applies when use_implicit_decoder=True")
-        if decoder_hard_cutoff and not (use_implicit_decoder and use_lsf_bandlimited_decoder):
-            raise ValueError("decoder_hard_cutoff requires use_implicit_decoder=True and "
-                             "use_lsf_bandlimited_decoder=True")
-
         if use_implicit_decoder:
             self.decoder = ImplicitContinuousDecoder(
                 embed_dim=decoder_embed_dim, num_heads=decoder_num_heads, out_dim=patch_channels,
                 fourier_period_min=fourier_period_min, fourier_period_max=fourier_period_max,
                 dropout=dropout, num_decoder_layers=num_decoder_layers,
-                decoder_block_type=decoder_block_type,
-                head_type=decoder_head_type, hard_cutoff=decoder_hard_cutoff,
             )
         else:
             self.decoder = SimpleCrossAttnDecoder(
@@ -463,17 +287,7 @@ class OmniSpectra(L.LightningModule):
 
         B, T, P, _ = pixels.shape
 
-        if self.hparams.pad_as_data:
-            # Padded patches (zero flux, lambda 0) become ordinary tokens.
-            pad = ~patch_valid
-            if pixel_valid is not None:
-                pixel_valid = pixel_valid | pad.unsqueeze(-1)
-            patch_valid = torch.ones_like(patch_valid)
-
-        x = self.patcher(
-            pixels, pixel_valid=pixel_valid, spectrum_lambda=spectrum_lambda,
-            lsf_sigma=lsf_sigma_pix, ivar=batch.get("spectrum_ivar"),
-        )                                                                   # (B, T, D)
+        x = self.patcher(pixels, pixel_valid=pixel_valid)                  # (B, T, D)
 
         # Per-patch mean wavelength / LSF, via masked mean (padded pixels are
         # 0.0 in spectrum_lambda and must be excluded).
@@ -508,12 +322,8 @@ class OmniSpectra(L.LightningModule):
                 )
             sigma_log = torch.full_like(log_lambda, 1e-3)
 
-        # Positional encoding (skip for the sinusoidal patcher, which already
-        # embeds its own absolute-lambda PE per pixel before pooling).
-        if self.hparams.patcher_mode != "sinusoidal":
-            patch_index = torch.arange(T, device=x.device).unsqueeze(0).expand(B, T)
-            pe = self.encoder_pos_enc(spectrum_lambda, pixel_valid=pixel_valid, patch_index=patch_index)
-            x = x + pe
+        patch_index = torch.arange(T, device=x.device).unsqueeze(0).expand(B, T)
+        x = x + self.encoder_pos_enc(spectrum_lambda, pixel_valid=pixel_valid, patch_index=patch_index)
 
         # Drop masked tokens
         if mask_bool is None:
@@ -530,19 +340,7 @@ class OmniSpectra(L.LightningModule):
 
         x_kept       = gather3(x)
         log_lambda_k = gather2(log_lambda)
-        sigma_log_k  = gather2(sigma_log)
         valid_kept   = torch.arange(max_keep, device=x.device).unsqueeze(0) < keep_counts.unsqueeze(1)
-
-        has_cls = self.hparams.pooling_mode == "cls"
-        if has_cls:
-            cls = self.cls_token.expand(B, 1, -1)
-            x_kept = torch.cat([cls, x_kept], dim=1)
-            cls_valid = torch.ones(B, 1, dtype=torch.bool, device=x.device)
-            valid_kept = torch.cat([cls_valid, valid_kept], dim=1)
-            mean_log_lambda = log_lambda_k.mean(dim=1, keepdim=True)
-            log_lambda_k = torch.cat([mean_log_lambda, log_lambda_k], dim=1)
-            big_sigma = torch.full((B, 1), 1e3, device=x.device, dtype=sigma_log_k.dtype)
-            sigma_log_k = torch.cat([big_sigma, sigma_log_k], dim=1)
 
         attn_mask = create_attention_mask(valid_kept, symmetric=False, dtype=x_kept.dtype)
         if attn_mask is not None:
@@ -553,11 +351,9 @@ class OmniSpectra(L.LightningModule):
 
         rope_pos = None
         if self.use_rope_pos:
-            # Absolute anchor offset is irrelevant to the RoPE phase: a
-            # per-object constant cancels from pairwise coordinate differences.
-            # This does not make full attention scores invariant, because Q/K
-            # also depend on token content. Subtracting anchor_log just keeps
-            # the sin/cos argument numerically small.
+            # An object-wide constant (e.g. a redshift shift in log-lambda) cancels
+            # from pairwise coordinate differences. This does not make attention
+            # scores invariant, since Q/K also depend on token content.
             rope_pos = self.encoder_pos_enc.coord(log_lambda_k)
 
         for block in self.encoder_blocks:
@@ -565,8 +361,8 @@ class OmniSpectra(L.LightningModule):
         x_kept = self.encoder_norm(x_kept)
 
         return {
-            "tokens":          x_kept,                                     # (B, max_keep[+1], D)
-            "valid":           valid_kept,                                 # (B, max_keep[+1])
+            "tokens":          x_kept,                                     # (B, max_keep, D)
+            "valid":           valid_kept,                                 # (B, max_keep)
             "order":           order,                                      # (B, max_keep) original positions
             "mask_bool":       mask_bool,                                  # (B, T)
             "patch_valid":     patch_valid,                                # (B, T)
@@ -574,7 +370,6 @@ class OmniSpectra(L.LightningModule):
             "sigma_log":       sigma_log,                                  # (B, T) sigma/lambda, log-lambda units
             "spectrum_lambda": spectrum_lambda,                            # (B, T, P)
             "pixel_valid":     pixel_valid,                                # (B, T, P) or None
-            "has_cls":         has_cls,
         }
 
     # ------------------------------------------------------------------
@@ -636,24 +431,14 @@ class OmniSpectra(L.LightningModule):
         valid_f = valid.float()
         return (diff2 * valid_f).sum() / valid_f.sum().clamp(min=1.0)
 
-    @staticmethod
-    def mse_loss(pred: Tensor, target: Tensor, valid: Tensor) -> Tensor:
-        """Plain masked MSE — ablation for use_chi2_loss=False."""
-        diff2 = (pred - target).pow(2)
-        valid_f = valid.float()
-        return (diff2 * valid_f).sum() / valid_f.sum().clamp(min=1.0)
-
     # ------------------------------------------------------------------
     # forward / step
     # ------------------------------------------------------------------
     def forward(self, batch: dict, return_recon: bool = False) -> dict:
         """Inference: encode without masking, return pooled embedding."""
         enc = self.encode(batch, mask_bool=None)
-        if enc["has_cls"]:
-            pooled = enc["tokens"][:, 0]
-        else:
-            valid_f = enc["valid"].float().unsqueeze(-1)
-            pooled = (enc["tokens"] * valid_f).sum(dim=1) / valid_f.sum(dim=1).clamp(min=1.0)
+        valid_f = enc["valid"].float().unsqueeze(-1)
+        pooled = (enc["tokens"] * valid_f).sum(dim=1) / valid_f.sum(dim=1).clamp(min=1.0)
         out = {"embedding": pooled, "tokens": enc["tokens"]}
         if return_recon and enc["spectrum_lambda"] is not None:
             out["reconstructions"] = self.decode_at(
@@ -697,6 +482,7 @@ class OmniSpectra(L.LightningModule):
         ivar = batch.get("target_ivar", None)
         if ivar is not None:
             ivar = gather3(ivar, ivar.size(-1)).unsqueeze(-1).expand_as(target_pixels)
+            ivar = ivar / (1.0 + ivar * self.hparams.chi2_sys_sigma ** 2)
 
         raw_pixel_valid = batch.get("pixel_valid", None)
         if raw_pixel_valid is None:
@@ -723,13 +509,7 @@ class OmniSpectra(L.LightningModule):
             sigma_log=query_sigma_log, query_patch_index=order,
         )                                                                   # (B, max_masked, P, C)
 
-        if self.hparams.use_chi2_loss:
-            weight = None
-            if ivar is not None:
-                weight = ivar / (1.0 + ivar * self.hparams.chi2_sys_sigma ** 2)
-            loss = self.chi2_loss(recon, target_pixels, weight, pixel_valid)
-        else:
-            loss = self.mse_loss(recon, target_pixels, pixel_valid)
+        loss = self.chi2_loss(recon, target_pixels, ivar, pixel_valid)
 
         if split == "val":
             self._accumulate_val_stats(batch, recon, target_pixels, pixel_valid)
@@ -802,6 +582,12 @@ class OmniSpectra(L.LightningModule):
         return self.shared_step(batch, split="val")
 
     def configure_optimizers(self):
-        return torch.optim.AdamW(
-            self.parameters(), lr=self.hparams.lr, weight_decay=self.hparams.weight_decay,
-        )
+        if self.optimizer_factory is not None:
+            optimizer = self.optimizer_factory(self.parameters())
+        else:
+            optimizer = torch.optim.AdamW(self.parameters(), lr=1e-4, weight_decay=0.01)
+        if self.scheduler_factory is None:
+            return optimizer
+        scheduler = self.scheduler_factory(optimizer)
+        return {"optimizer": optimizer,
+                "lr_scheduler": {"scheduler": scheduler, "interval": "epoch", "frequency": 1}}
