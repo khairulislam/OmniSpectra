@@ -1,0 +1,14 @@
+astropy
+datasets
+h5py
+hydra-core
+jsonargparse
+lightning
+matplotlib
+numpy
+pandas
+rich
+scikit-learn
+torch
+torchvision
+tqdm
