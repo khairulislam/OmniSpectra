@@ -88,3 +88,23 @@ def test_probe_log_target_reports_physical_units(tmp_path):
                                     epochs=1, batch_size=16, num_workers=0, device="cpu")
     assert (pred > 100).all()                                        # K, not log10(K)
     assert results["TEFF"]["sigma_mad"] > 1                          # physical-unit residuals
+
+
+def test_probe_is_reproducible_given_seed(tmp_path):
+    rng = np.random.default_rng(0)
+
+    def make(path, n):
+        z = rng.uniform(0.1, 1.0, n)
+        with h5py.File(path, "w") as f:
+            f["embeddings"] = (rng.normal(size=(n, 6, 8)) + z[:, None, None]).astype("float16")
+            f["n_tokens"] = np.full(n, 6, "int32")
+            f["Z_HP"] = z
+
+    make(tmp_path / "tr.hdf5", 64)
+    make(tmp_path / "te.hdf5", 16)
+    kw = dict(epochs=2, batch_size=16, num_workers=0, device="cpu")
+    _, a, _ = probe.run(tmp_path / "tr.hdf5", tmp_path / "te.hdf5", ["Z_HP"], seed=7, **kw)
+    _, b, _ = probe.run(tmp_path / "tr.hdf5", tmp_path / "te.hdf5", ["Z_HP"], seed=7, **kw)
+    _, c, _ = probe.run(tmp_path / "tr.hdf5", tmp_path / "te.hdf5", ["Z_HP"], seed=8, **kw)
+    assert np.array_equal(a, b)
+    assert not np.array_equal(a, c)

@@ -18,25 +18,10 @@ from pathlib import Path
 import h5py
 import numpy as np
 from astropy.table import Table
-from tqdm import tqdm
 
-SPECTRUM_KEYS = ["spectrum_flux", "spectrum_lambda", "spectrum_ivar", "spectrum_lsf_sigma", "spectrum_mask"]
+from data_prep.desi import scan_targetids, spectrum_length, write_spectra
+
 LABELS = ["TEFF", "LOGG", "FEH"]
-
-
-def scan_targetids(desi_root):
-    """Return (files, file_idx, row_idx, targetid), one entry per DESI spectrum."""
-    files = sorted(str(p) for p in Path(desi_root).rglob("*.hdf5"))
-    if not files:
-        raise FileNotFoundError(f"no HDF5 files under {desi_root}")
-    ids, file_idx, row_idx = [], [], []
-    for i, path in enumerate(tqdm(files, desc="scan DESI")):
-        with h5py.File(path, "r") as f:
-            t = f["TARGETID"][:]
-        ids.append(t)
-        file_idx.append(np.full(len(t), i))
-        row_idx.append(np.arange(len(t)))
-    return files, np.concatenate(file_idx), np.concatenate(row_idx), np.concatenate(ids).astype(np.int64)
 
 
 def load_labels(mws_fits):
@@ -66,29 +51,15 @@ def merge(desi_root, mws_fits, save_dir, test_fraction=0.2, seed=42):
     n_test = int(len(tid) * test_fraction)
     splits = {"test": np.sort(order[:n_test]), "train": np.sort(order[n_test:])}
 
-    with h5py.File(files[0], "r") as f:
-        length = f["spectrum_flux"].shape[1]
+    length = spectrum_length(files[0])
     Path(save_dir).mkdir(parents=True, exist_ok=True)
-
     for name, rows in splits.items():
         out_path = Path(save_dir) / f"desi_mws_{name}.hdf5"
         with h5py.File(out_path, "w") as out:
-            dsets = {k: out.create_dataset(k, (len(rows), length),
-                                           dtype=bool if k == "spectrum_mask" else np.float32)
-                     for k in SPECTRUM_KEYS}
             out["TARGETID"] = tid[rows]
             for k in LABELS:
                 out[k] = labels[k][lab_row[rows]]
-            src = file_idx[keep_desi][rows]
-            for i in tqdm(np.unique(src), desc=f"write {name}"):
-                sel = np.where(src == i)[0]                         # output rows fed by file i
-                local = row_idx[keep_desi][rows][sel]
-                order_in_file = np.argsort(local)
-                with h5py.File(files[i], "r") as f:
-                    for k in SPECTRUM_KEYS:
-                        if k in f:
-                            data = f[k][local[order_in_file].tolist()][:, :length]
-                            dsets[k][sel[order_in_file].tolist()] = data
+            write_spectra(out, files, file_idx[keep_desi][rows], row_idx[keep_desi][rows], length, f"write {name}")
         print(f"wrote {out_path} ({len(rows)} spectra)")
 
 

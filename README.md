@@ -35,7 +35,7 @@ OmniSpectra is a masked-autoencoder foundation model for astronomical spectra fr
 <p align="center">
   <em><strong>Fig. 1. Architecture.</strong> The tokenizer groups every $P=32$ native pixels into one token, so sequence length follows the instrument. The encoder places each token in continuous $\log\lambda$ space with a sinusoidal code and rotary rotation of attention queries and keys. A cross-attention Fourier decoder reconstructs the flux at every native wavelength, and a line-spread-function (LSF) gate attenuates frequencies above the instrument resolution.</em>
   <br><br>
-  <img src="docs/figures/architecture.png" alt="OmniSpectra architecture" width="600"/>
+  <img src="docs/figures/architecture.png" alt="OmniSpectra architecture" width="800"/>
 </p>
 
 A redshift (a Doppler-like stretch of the spectrum) multiplies every wavelength by the same factor $(1+z)$, which is a constant shift in $\log\lambda$. With rotary embeddings on $\log\lambda$, this shift cancels in relative token distances. Pretraining masks 50% of the valid patches and minimizes an inverse-variance-weighted $\chi^2$ on the masked pixels. The encoder has 6 layers of width 384 and the decoder has 4 layers of width 128.
