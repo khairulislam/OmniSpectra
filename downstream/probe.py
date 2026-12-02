@@ -12,6 +12,7 @@ Usage:
 
 import argparse
 import json
+import tempfile
 from pathlib import Path
 
 import h5py
@@ -31,7 +32,7 @@ class CachedTokens(Dataset):
     def __init__(self, path, targets, mean=None, std=None):
         self.path, self._file = path, None
         with h5py.File(path, "r") as f:
-            raw = np.stack([f[t][:] for t in targets], axis=1).astype(np.float32)
+            raw = np.stack([f[t][:].reshape(len(f[t]), -1)[:, 0] for t in targets], axis=1).astype(np.float32)
             self.n_tokens = f["n_tokens"][:]
         self.valid = np.where(np.isfinite(raw).all(1) & (self.n_tokens > 0))[0]
         raw = raw[self.valid]
@@ -133,11 +134,12 @@ def run(train_path, test_path, targets, relative=False, epochs=10, batch_size=64
 
     dim = train._rows([0]).shape[-1]
     model = Probe(dim, len(targets), learning_rate=lr)
-    ckpt = L.pytorch.callbacks.ModelCheckpoint(monitor="val_loss", mode="min", save_top_k=1)
-    trainer = L.Trainer(max_epochs=epochs, accelerator="auto", devices=1, logger=False,
-                        callbacks=[ckpt], enable_progress_bar=False)
-    trainer.fit(model, loader(fit_set, True), loader(val_set, False))
-    model = Probe.load_from_checkpoint(ckpt.best_model_path)
+    with tempfile.TemporaryDirectory() as ckpt_dir:
+        ckpt = L.pytorch.callbacks.ModelCheckpoint(dirpath=ckpt_dir, monitor="val_loss", mode="min", save_top_k=1)
+        trainer = L.Trainer(max_epochs=epochs, accelerator="auto", devices=1, logger=False,
+                            callbacks=[ckpt], enable_progress_bar=False)
+        trainer.fit(model, loader(fit_set, True), loader(val_set, False))
+        model = Probe.load_from_checkpoint(ckpt.best_model_path)
 
     pred = predict(model, loader(test, False), device) * train.std + train.mean
     results = {

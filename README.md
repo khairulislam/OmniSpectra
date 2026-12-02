@@ -60,6 +60,17 @@ python -m downstream.probe --train cache/train.hdf5 --test cache/test.hdf5 \
 
 `--relative` reports redshift residuals as $(z_\mathrm{pred} - z_\mathrm{true}) / (1 + z_\mathrm{true})$. Pass several names to `--targets` for multi-output tasks such as stellar parameters.
 
+### Stellar parameters from DESI MWS
+
+`data_prep.merge_desi_mws` pairs DESI spectra with FERRE `TEFF`, `LOGG` and `FEH` from the DESI EDR MWS catalog (`mwsall-pix-fuji.fits`), keeping `RVS_WARN == 0` and physical labels. It writes `desi_mws_train.hdf5` and `desi_mws_test.hdf5`, which `downstream.embed` accepts directly.
+
+```bash
+python -m data_prep.merge_desi_mws --desi-root $DATA/desi --mws-fits mwsall-pix-fuji.fits --save-dir $DATA/merged_desi_mws
+python -m downstream.embed --checkpoint model.ckpt --targets TEFF LOGG FEH \
+    --input $DATA/merged_desi_mws/desi_mws_{train,test}.hdf5 --output cache/mws_train.hdf5 cache/mws_test.hdf5
+python -m downstream.probe --train cache/mws_train.hdf5 --test cache/mws_test.hdf5 --targets TEFF LOGG FEH
+```
+
 ## Tests
 
 ```bash

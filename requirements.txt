@@ -1,3 +1,4 @@
+astropy
 h5py
 hydra-colorlog
 hydra-core
