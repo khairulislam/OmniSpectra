@@ -1,0 +1,34 @@
+_target_: data.datamodule.GroupedSpectrumloader
+
+dataset:
+  _target_: data.dataset.MixedHDF5Spectra
+  datasets:
+    - _target_: data.dataset.DESI
+      root: ${paths.data_dir}/desi
+    - _target_: data.dataset.SDSS
+      root: ${paths.data_dir}/sdss
+    - _target_: data.dataset.APOGEE_SDSS_II
+      root: ${paths.data_dir}/apogee_sdss_ii
+    - _target_: data.dataset.GALAH
+      root: ${paths.data_dir}/galah
+
+batch_size: 64
+num_workers: 4
+prefetch_factor: 2
+test_split: 0.1
+
+collate_fn:
+  _target_: data.collator.OmniCollator
+  patch_size: 32
+  overlap: 0
+  norm_type: 'median'
+  
+  omni_compression: true
+  aion_compression: false
+  sigma_clip_threshold: 5.0
+  mask_noisy_patches_threshold: 0.3
+  combine_istd: false
+  max_seq_len: 800
+  
+  add_mean_std: true
+  collate_keys: ['spectrum_flux', 'spectrum_lambda','spectrum_ivar', 'spectrum_lsf_sigma', 'spectrum_mask']
