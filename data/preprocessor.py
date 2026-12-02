@@ -6,35 +6,18 @@ import torch
 
 @dataclass
 class ProcessedSpectrum:
-    flux: torch.Tensor              # (L,) normalized, NaN-free
+    flux: torch.Tensor              # (L,) normalized and arcsinh-compressed, NaN-free
     mask: torch.Tensor              # (L,) float32, 1=bad pixel
-    norm_val: torch.Tensor          # scalar — primary scale factor
-    std_val: torch.Tensor           # scalar — std of valid pixels
-    istd: Optional[torch.Tensor] = None  # (L,) if combine_istd=True
+    norm_val: torch.Tensor          # scalar, arcsinh of the normalization scale
+    std_val: torch.Tensor           # scalar, arcsinh of the std of valid pixels
     target_ivar: Optional[torch.Tensor] = None  # (L,) ivar of `flux` (target space); 0 at bad pixels
 
 
 class SpectrumPreprocessor:
-    """Per-sample spectrum normalization. Invertible via .invert()."""
+    """Per-sample spectrum normalization and arcsinh compression. Invertible via .invert()."""
 
-    def __init__(
-        self,
-        norm_type: str = 'standard',        # 'standard' | 'mean' | 'median' | 'none'
-        aion_compression: bool = False,
-        omni_compression: bool = False,
-        sigma_clip_threshold: Optional[float] = 10.0,
-        combine_istd: bool = False,
-        input_scaling: float = 1,
-        clip_ivar: float = 100.0,
-    ):
-        assert norm_type in ('standard', 'mean', 'median', 'none')
-        self.norm_type = norm_type
-        self.aion_compression = aion_compression
-        self.omni_compression = omni_compression
+    def __init__(self, sigma_clip_threshold: Optional[float] = None):
         self.sigma_clip_threshold = sigma_clip_threshold
-        self.combine_istd = combine_istd
-        self.input_scaling = input_scaling
-        self.clip_ivar = clip_ivar
 
     def __call__(self, item: dict) -> ProcessedSpectrum:
         flux = item['spectrum_flux'].clone()
@@ -67,108 +50,42 @@ class SpectrumPreprocessor:
             mask = (~valid_mask).float()
             flux = torch.where(valid_mask, flux, mean_val)
 
-        # 3. Robust stats from valid pixels
+        # 3. Std of valid pixels
         if valid_mask.sum() > 1:
             std = flux[valid_mask].std().clamp(min=1e-5)
         else:
             std = torch.tensor(1.0, device=flux.device)
-        mean = flux[valid_mask].mean() if valid_mask.any() else torch.tensor(0.0, device=flux.device)
 
-        # 4. Normalize
-        if self.aion_compression or self.omni_compression:
-            n = (flux * valid_mask.float()).sum() / (valid_mask.float().sum() + 1.0)
-            n = torch.clamp(n, 0.1)
-            flux = (flux / n) - 1.0
-            norm_val, std_val = n, std
-        elif self.norm_type == 'standard':
-            flux = (flux - mean) / std
-            norm_val, std_val = mean, std
-        elif self.norm_type in ('mean', 'median'):
-            masked_flux = torch.where(valid_mask, flux, torch.full_like(flux, float('nan')))
-            if self.norm_type == 'median':
-                norm_factor = torch.nanmedian(masked_flux)
-            else:
-                norm_factor = torch.nanmean(masked_flux)
-            norm_factor = torch.nan_to_num(norm_factor, nan=1e-5).abs().clamp(min=1e-5)
-            flux = (flux / norm_factor) - 1.0
-            norm_val, std_val = norm_factor, std
-        else:  # 'none'
-            norm_val = torch.tensor(0.0, device=flux.device)
-            std_val = torch.tensor(1.0, device=flux.device)
-
-        # 5. Zero invalid pixels
+        # 4. Normalize by the (clamped) mean flux, subtract the continuum level, zero invalid pixels
+        n = (flux * valid_mask.float()).sum() / (valid_mask.float().sum() + 1.0)
+        n = torch.clamp(n, 0.1)
+        flux = (flux / n) - 1.0
         flux = torch.where(valid_mask, flux, torch.zeros_like(flux))
 
-        # 6. Optional arcsinh compression
-        if self.aion_compression or self.omni_compression:
-            flux = torch.arcsinh(flux * self.input_scaling)
+        # 5. arcsinh compression
+        flux = torch.arcsinh(flux)
 
-        # 7. Compute istd if requested
-        # istd = sqrt(ivar) scaled to normalized flux units:
-        #   standard:     σ_norm = σ_flux/std  → istd_norm = istd * std
-        #   mean/median:  σ_norm = σ_flux/norm → istd_norm = istd * norm
-        #   aion:         applied via arcsinh approximation matching aion_spectrum.py
-        istd = None
-        if self.combine_istd:
-            ivar = item.get('spectrum_ivar', torch.ones_like(flux))
-            ivar = torch.nan_to_num(ivar, nan=0.0).clamp(0.0, self.clip_ivar)
-            istd = torch.sqrt(ivar)
-            if self.omni_compression:
-                istd = torch.arcsinh((istd * norm_val) / self.input_scaling)
-            elif self.aion_compression:
-                istd = torch.arcsinh((istd / norm_val) * self.input_scaling)
-            elif self.norm_type == 'standard':
-                istd = istd * std_val
-            elif self.norm_type in ('mean', 'median'):
-                istd = istd * norm_val
-
-        # 7.5 Inverse variance of the returned flux, propagated through normalization and
-        # arcsinh (first order): d arcsinh(s(f/n - 1))/df = s cosh(y)^-1 / n.
+        # 6. Inverse variance of the returned flux, propagated through normalization and
+        # arcsinh (first order): d arcsinh(f/n - 1)/df = cosh(y)^-1 / n.
         target_ivar = None
         if 'spectrum_ivar' in item:
             # Non-finite ivar (GALAH has inf) carries no usable noise estimate: weight 0.
             ivar = torch.nan_to_num(item['spectrum_ivar'].reshape(flux.shape).float(), nan=0.0, posinf=0.0, neginf=0.0).clamp(min=0.0)
-            if self.aion_compression or self.omni_compression:
-                target_ivar = ivar * (norm_val * torch.cosh(flux) / self.input_scaling) ** 2
-            elif self.norm_type == 'standard':
-                target_ivar = ivar * std_val ** 2
-            elif self.norm_type in ('mean', 'median'):
-                target_ivar = ivar * norm_val ** 2
-            else:
-                target_ivar = ivar
+            target_ivar = ivar * (n * torch.cosh(flux)) ** 2
             # Bogus huge raw ivar can overflow the product to inf (inf/inf = NaN chi^2 weight).
             target_ivar = torch.nan_to_num(target_ivar, nan=0.0, posinf=0.0)
             target_ivar = torch.where(valid_mask, target_ivar, torch.zeros_like(target_ivar))
 
-        # 8. Compress the global stats if using aion_compression or omni_compression
-        if self.omni_compression:
-            norm_val = torch.arcsinh(norm_val * self.input_scaling)
-            std_val = torch.arcsinh(std_val * self.input_scaling)
-        elif self.aion_compression:
-            norm_val = torch.log10(norm_val + 1.0)
-            std_val = torch.log10(std_val + 1.0)
-
-        return ProcessedSpectrum(flux=flux, mask=mask, norm_val=norm_val, std_val=std_val, istd=istd,
+        # 7. Compress the global stats
+        norm_val, std_val = torch.arcsinh(n), torch.arcsinh(std)
+        return ProcessedSpectrum(flux=flux, mask=mask, norm_val=norm_val, std_val=std_val,
                                  target_ivar=target_ivar)
 
+    @staticmethod
     def invert(
-        self,
         flux: torch.Tensor,          # (L,) or (B, L)
         norm_val: torch.Tensor,       # scalar or (B,)
-        std_val: torch.Tensor,        # scalar or (B,)
     ) -> torch.Tensor:
         """Undo normalization to recover flux in original units."""
         nv = norm_val[..., None] if norm_val.ndim > 0 else norm_val
-        sv = std_val[..., None] if std_val.ndim > 0 else std_val
-        if self.omni_compression:
-            raw_nv = torch.sinh(nv) / self.input_scaling
-            return (torch.sinh(flux) / self.input_scaling + 1.0) * raw_nv
-        elif self.aion_compression:
-            raw_nv = torch.clamp(10 ** nv - 1.0, 0.1)
-            return (torch.sinh(flux) / self.input_scaling + 1.0) * raw_nv
-        elif self.norm_type == 'standard':
-            return flux * sv + nv
-        elif self.norm_type in ('mean', 'median'):
-            return (flux + 1.0) * nv
-        else:
-            return flux
+        return (torch.sinh(flux) + 1.0) * torch.sinh(nv)

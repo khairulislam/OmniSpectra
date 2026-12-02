@@ -1,0 +1,22 @@
+# SDSS only (cross-survey generalization test).
+_target_: data.datamodule.GroupedSpectrumloader
+
+dataset:
+  _target_: data.dataset.MixedHDF5Spectra
+  datasets:
+    - _target_: data.dataset.SDSS
+      root: ${paths.data_dir}/sdss
+
+batch_size: 64
+num_workers: 4
+prefetch_factor: 2
+test_split: 0.1
+sampling_alpha: 1.0
+
+collate_fn:
+  _target_: data.collator.OmniCollator
+  patch_size: 32
+  max_seq_len: 800
+  sigma_clip_threshold: 5.0
+  mask_noisy_patches_threshold: 0.3
+  collate_keys: ['spectrum_lambda', 'spectrum_lsf_sigma', 'spectrum_mask', 'spectrum_ivar']

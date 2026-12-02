@@ -1,60 +1,17 @@
 from torch.utils.data import Dataset
-from datasets import load_dataset
 import h5py, torch, numpy as np
 from pathlib import Path
 from tqdm import tqdm
 from sklearn.preprocessing import LabelEncoder
 
-class MixedSpectra(Dataset):
-    def __init__(self, names:list[str]):
-        """
-        Args:
-            datasets: list of Dataset objects (e.g., SDSS, DESI, APOGEE)
-            max_length: how many samples to expose via len()
-        """
-        
-        self.datasets = []
-        for name in names:
-            ds = load_dataset(name, split="train", cache_dir='./datasets')
-            ds.add_column("source", [name] * len(ds))
-            self.datasets.append(ds)
-        self.names = names
-
-        self.lengths = [len(ds) for ds in self.datasets]
-        self.total_length = sum(self.lengths)
-
-    def __len__(self):
-        return self.total_length
-
-    def __getitem__(self, idx):
-        dataset_index = 0
-        while (idx>=self.lengths[dataset_index]):
-            idx -= self.lengths[dataset_index]
-            dataset_index += 1
-        dataset_index = dataset_index % len(self.names)
-
-        item = self.datasets[dataset_index][idx]['spectrum']
-        return {
-            # .unsqueeze(1) to make it (L, 1)
-            "spectrum_flux": torch.tensor(item["flux"], dtype=torch.float32).unsqueeze(1),
-            "spectrum_lambda": torch.tensor(item["lambda"], dtype=torch.float32).unsqueeze(1),
-            "source": self.names[dataset_index],
-            "id": idx
-        }
-
 class MixedHDF5Spectra(Dataset):
-    def __init__(self, datasets:list[Dataset], lsf_scale_range: float = None):
+    def __init__(self, datasets: list[Dataset]):
         """
         Args:
-            datasets: list of Dataset objects (e.g., SDSS, DESI, APOGEE)
-            max_length: how many samples to expose via len()
-            lsf_scale_range: if set (e.g. 2.0), multiply each spectrum's LSF sigma by a
-                fixed factor log-uniform in [1/r, r], keyed on the global index so the
-                same spectrum always gets the same miscalibration (LSF robustness test).
+            datasets: list of Dataset objects (e.g., SDSS, DESI, APOGEE); indexed as one concatenation.
         """
 
         self.datasets = datasets
-        self.lsf_scale_range = lsf_scale_range
 
         self.lengths = [len(ds) for ds in self.datasets]
         self.total_length = sum(self.lengths)
@@ -63,17 +20,12 @@ class MixedHDF5Spectra(Dataset):
         return self.total_length
 
     def __getitem__(self, idx):
-        global_idx = idx
         dataset_index = 0
         while (idx>=self.lengths[dataset_index]):
             idx -= self.lengths[dataset_index]
             dataset_index += 1
 
-        item = self.datasets[dataset_index][idx]
-        if self.lsf_scale_range and 'spectrum_lsf_sigma' in item:
-            u = ((global_idx * 2654435761) % 2**32) / 2**32      # Knuth hash -> [0, 1)
-            item['spectrum_lsf_sigma'] = item['spectrum_lsf_sigma'] * self.lsf_scale_range ** (2 * u - 1)
-        return item
+        return self.datasets[dataset_index][idx]
 
     def make_groups(self, global_indices) -> list:
         """Bucket global_indices by sub-dataset. Returns one list of global indices

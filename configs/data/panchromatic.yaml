@@ -1,3 +1,6 @@
+# All four pretraining surveys. Each training batch is drawn from a single survey, so
+# patch sequences within a batch have similar length; survey s is picked with
+# probability proportional to n_s ** sampling_alpha.
 _target_: data.datamodule.GroupedSpectrumloader
 
 dataset:
@@ -16,19 +19,12 @@ batch_size: 64
 num_workers: 4
 prefetch_factor: 2
 test_split: 0.1
+sampling_alpha: 1.0
 
 collate_fn:
   _target_: data.collator.OmniCollator
   patch_size: 32
-  overlap: 0
-  norm_type: 'median'
-  
-  omni_compression: true
-  aion_compression: false
+  max_seq_len: 800
   sigma_clip_threshold: 5.0
   mask_noisy_patches_threshold: 0.3
-  combine_istd: false
-  max_seq_len: 800
-  
-  add_mean_std: true
-  collate_keys: ['spectrum_flux', 'spectrum_lambda','spectrum_ivar', 'spectrum_lsf_sigma', 'spectrum_mask']
+  collate_keys: ['spectrum_lambda', 'spectrum_lsf_sigma', 'spectrum_mask', 'spectrum_ivar']
