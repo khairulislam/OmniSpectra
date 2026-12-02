@@ -29,17 +29,21 @@ from models.modules import Mlp
 class CachedTokens(Dataset):
     """Rows of a file written by `downstream.embed`; targets are standardized."""
 
-    def __init__(self, path, targets, mean=None, std=None):
+    def __init__(self, path, targets, log_targets=(), mean=None, std=None):
         self.path, self._file = path, None
         with h5py.File(path, "r") as f:
             raw = np.stack([f[t][:].reshape(len(f[t]), -1)[:, 0] for t in targets], axis=1).astype(np.float32)
             self.n_tokens = f["n_tokens"][:]
-        self.valid = np.where(np.isfinite(raw).all(1) & (self.n_tokens > 0))[0]
-        raw = raw[self.valid]
-        self.mean = raw.mean(0) if mean is None else mean
-        self.std = np.maximum(raw.std(0), 1e-8) if std is None else std
-        self.raw = raw
-        self.targets = torch.from_numpy((raw - self.mean) / self.std)
+        self.log_cols = [i for i, t in enumerate(targets) if t in log_targets]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            transformed = raw.copy()
+            transformed[:, self.log_cols] = np.log10(transformed[:, self.log_cols])
+        self.valid = np.where(np.isfinite(transformed).all(1) & (self.n_tokens > 0))[0]
+        self.raw, transformed = raw[self.valid], transformed[self.valid]
+        self.mean = transformed.mean(0) if mean is None else mean
+        self.std = np.maximum(transformed.std(0), 1e-8) if std is None else std
+        self.transformed = transformed
+        self.targets = torch.from_numpy((transformed - self.mean) / self.std)
 
     def __len__(self):
         return len(self.valid)
@@ -117,13 +121,13 @@ def predict(model, loader, device):
     return torch.cat([model(t.to(device), n.to(device)).cpu() for t, n, _ in loader]).numpy()
 
 
-def run(train_path, test_path, targets, relative=False, epochs=10, batch_size=64, lr=1e-4,
+def run(train_path, test_path, targets, relative=False, log_targets=(), epochs=10, batch_size=64, lr=1e-4,
         val_fraction=0.1, seed=42, num_workers=3, device=None):
     L.seed_everything(seed)
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
 
-    train = CachedTokens(train_path, targets)
-    test = CachedTokens(test_path, targets, train.mean, train.std)
+    train = CachedTokens(train_path, targets, log_targets)
+    test = CachedTokens(test_path, targets, log_targets, train.mean, train.std)
     perm = np.random.default_rng(seed).permutation(len(train))
     n_val = max(1, int(val_fraction * len(train)))
     val_set, fit_set = Subset(train, perm[:n_val].tolist()), Subset(train, perm[n_val:].tolist())
@@ -141,11 +145,15 @@ def run(train_path, test_path, targets, relative=False, epochs=10, batch_size=64
         trainer.fit(model, loader(fit_set, True), loader(val_set, False))
         model = Probe.load_from_checkpoint(ckpt.best_model_path)
 
-    pred = predict(model, loader(test, False), device) * train.std + train.mean
-    results = {
-        t: regression_metrics(test.raw[:, i], pred[:, i], relative=relative)
-        for i, t in enumerate(targets)
-    }
+    pred_t = predict(model, loader(test, False), device) * train.std + train.mean
+    pred = pred_t.copy()
+    pred[:, test.log_cols] = 10.0 ** pred[:, test.log_cols]
+    results = {}
+    for i, t in enumerate(targets):
+        results[t] = regression_metrics(test.raw[:, i], pred[:, i], relative=relative)
+        if i in test.log_cols:
+            # R^2 in the space the head was trained in; the other metrics stay in physical units.
+            results[t]["r2"] = regression_metrics(test.transformed[:, i], pred_t[:, i])["r2"]
     return results, pred, test.raw
 
 
@@ -154,6 +162,7 @@ def main():
     p.add_argument("--train", required=True)
     p.add_argument("--test", required=True)
     p.add_argument("--targets", required=True, nargs="+")
+    p.add_argument("--log-targets", nargs="*", default=[], help="targets regressed in log10 space (e.g. TEFF)")
     p.add_argument("--relative", action="store_true", help="redshift: use (pred - true) / (1 + true)")
     p.add_argument("--epochs", type=int, default=10)
     p.add_argument("--batch-size", type=int, default=64)
@@ -163,7 +172,7 @@ def main():
     p.add_argument("--output", help="write metrics as JSON")
     a = p.parse_args()
 
-    results, _, _ = run(a.train, a.test, a.targets, a.relative, a.epochs, a.batch_size, a.lr,
+    results, _, _ = run(a.train, a.test, a.targets, a.relative, a.log_targets, a.epochs, a.batch_size, a.lr,
                         seed=a.seed, num_workers=a.num_workers)
     print(json.dumps(results, indent=2))
     if a.output:

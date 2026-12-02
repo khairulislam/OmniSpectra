@@ -40,3 +40,33 @@ def test_merge_desi_mws_pairs_each_spectrum_with_its_own_label(tmp_path):
             assert (teff == tid + 5000).all()
             seen += tid.tolist()
     assert sorted(seen) == [100, 101, 200, 201, 202]
+
+
+def test_sample_apogee_labels_follow_their_spectra(tmp_path):
+    from data_prep.sample_apogee import sample
+
+    root = tmp_path / "apogee"
+    root.mkdir()
+    L = 8
+    for n in range(2):
+        N = 30
+        ids = np.arange(n * 1000, n * 1000 + N)
+        teff = ids.astype("float32") + 4000
+        teff[3] = np.nan                                              # unusable label
+        with h5py.File(root / f"p{n}.hdf5", "w") as f:
+            f["teff"], f["logg"], f["fe_h"] = teff, np.full(N, 2.0, "float32"), np.full(N, -0.1, "float32")
+            f["spectrum_flux"] = np.tile(ids[:, None].astype("float32"), (1, L))
+            f["spectrum_lambda"] = np.zeros((N, L), "float32")
+            f["spectrum_ivar"] = np.ones((N, L), "float32")
+            f["spectrum_lsf_sigma"] = np.ones((N, L), "float32")
+            f["spectrum_mask"] = np.zeros((N, L), bool)
+
+    sample(str(root), str(tmp_path / "out"), limit=40, test_fraction=0.25, seed=1)
+    total = 0
+    for split, size in (("train", 30), ("test", 10)):
+        with h5py.File(tmp_path / "out" / f"apogee_{split}.hdf5") as f:
+            assert len(f["TEFF"]) == size
+            assert (f["TEFF"][:] == f["spectrum_flux"][:, 0] + 4000).all()
+            assert np.isfinite(f["TEFF"][:]).all()
+            total += size
+    assert total == 40

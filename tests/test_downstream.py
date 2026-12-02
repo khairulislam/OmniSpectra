@@ -70,3 +70,21 @@ def test_probe_ignores_padding():
     noisy = tokens.clone()
     noisy[:, 6:] = torch.randn(2, 4, 16) * 100
     assert torch.allclose(m(tokens, n), m(noisy, n), atol=1e-5)
+
+
+def test_probe_log_target_reports_physical_units(tmp_path):
+    rng = np.random.default_rng(0)
+
+    def make(path, n):
+        teff = rng.uniform(3500, 6500, n)
+        with h5py.File(path, "w") as f:
+            f["embeddings"] = np.zeros((n, 6, 8), "float16") + (teff[:, None, None] / 6500).astype("float16")
+            f["n_tokens"] = np.full(n, 6, "int32")
+            f["TEFF"] = teff
+
+    make(tmp_path / "tr.hdf5", 64)
+    make(tmp_path / "te.hdf5", 16)
+    results, pred, true = probe.run(tmp_path / "tr.hdf5", tmp_path / "te.hdf5", ["TEFF"], log_targets=["TEFF"],
+                                    epochs=1, batch_size=16, num_workers=0, device="cpu")
+    assert (pred > 100).all()                                        # K, not log10(K)
+    assert results["TEFF"]["sigma_mad"] > 1                          # physical-unit residuals

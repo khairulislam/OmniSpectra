@@ -115,6 +115,8 @@ def main():
     p.add_argument("--targets", required=True, nargs="+")
     p.add_argument("--batch-size", type=int, default=64)
     p.add_argument("--num-workers", type=int, default=4)
+    p.add_argument("--max-seq-len", type=int, default=MAX_SEQ_LEN,
+                   help="patch cap per spectrum; also the stored token length (APOGEE has ~375 patches)")
     args = p.parse_args()
     if len(args.input) != len(args.output):
         p.error("--input and --output must have the same length")
@@ -122,7 +124,8 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = load_encoder(args.checkpoint, device)
     for src, dst in zip(args.input, args.output):
-        embed_file(model, src, dst, args.targets, args.batch_size, args.num_workers, device=device)
+        embed_file(model, src, dst, args.targets, args.batch_size, args.num_workers,
+                   max_seq_len=args.max_seq_len, device=device)
 
 
 if __name__ == "__main__":

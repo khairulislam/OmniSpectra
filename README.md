@@ -25,7 +25,7 @@ pip install -r requirements.txt
 
 ## Data
 
-Set `paths.data_dir` (or the `OMNISPECTRA_DATA_DIR` environment variable) to a directory with one sub-folder per survey: `desi`, `sdss`, `apogee_sdss_ii` and `galah`. Each sub-folder holds HDF5 files that the readers in `data/dataset.py` load. Each spectrum provides flux, wavelength, inverse variance, a pixel mask and the LSF width.
+Set `paths.data_dir` (or the `OMNISPECTRA_DATA_DIR` environment variable) to a directory with one sub-folder per survey: `desi`, `sdss`, `apogee_sdss_ii` and `galah`. Each sub-folder holds HDF5 files that the readers in `data/dataset.py` load. Each spectrum provides flux, wavelength, inverse variance, a pixel mask and the LSF width. The GALAH reader expects the HDF5 layout written by the GALAH DR3 builder of the [Multimodal Universe](https://github.com/MultimodalUniverse/MultimodalUniverse) project.
 
 `data/collator.py` normalizes each spectrum, applies arcsinh compression, and splits it into patches of $P$ native pixels, so sequence length varies by survey. `GroupedSpectrumloader` draws every training batch from a single survey, with survey $s$ chosen with probability proportional to $n_s^{\alpha}$ (`sampling_alpha`).
 
@@ -69,6 +69,18 @@ python -m data_prep.merge_desi_mws --desi-root $DATA/desi --mws-fits mwsall-pix-
 python -m downstream.embed --checkpoint model.ckpt --targets TEFF LOGG FEH \
     --input $DATA/merged_desi_mws/desi_mws_{train,test}.hdf5 --output cache/mws_train.hdf5 cache/mws_test.hdf5
 python -m downstream.probe --train cache/mws_train.hdf5 --test cache/mws_test.hdf5 --targets TEFF LOGG FEH
+```
+
+### Stellar parameters from APOGEE
+
+The paper's APOGEE result uses a 12,500-spectrum random sample of APOGEE DR17 (ASPCAP `teff`, `logg`, `fe_h`), split 80/20, and averages five runs. `data_prep.sample_apogee` draws one run's sample; run it with `--seed 43` to `--seed 47`. The probe regresses $\log_{10} T_\mathrm{eff}$, `LOGG` and `FEH`, and reports $R^2$ in that space and $\sigma_\mathrm{MAD}$ in K and dex.
+
+```bash
+python -m data_prep.sample_apogee --root $DATA/apogee_sdss_ii --save-dir $DATA/apogee_probe_s43 --seed 43
+python -m downstream.embed --checkpoint model.ckpt --targets TEFF LOGG FEH --max-seq-len 400 \
+    --input $DATA/apogee_probe_s43/apogee_{train,test}.hdf5 --output cache/apogee_train.hdf5 cache/apogee_test.hdf5
+python -m downstream.probe --train cache/apogee_train.hdf5 --test cache/apogee_test.hdf5 \
+    --targets TEFF LOGG FEH --log-targets TEFF --seed 43
 ```
 
 ## Tests
