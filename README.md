@@ -44,6 +44,22 @@ python train.py experiment=omnispectra model.pos_encoding=index
 
 When training on more than one GPU, lower `trainer.accumulate_grad_batches` to keep the global batch at 192. Training logs `val_gap`, the mean over surveys of the normalized excess mean squared error, and checkpoints on it. The pixel-pooled `val_loss` is dominated by the noisiest survey.
 
+## Downstream probes
+
+A downstream task freezes the pretrained encoder and trains a small head on its tokens. Two steps:
+
+1. `downstream.embed` runs the encoder over labelled HDF5 files and caches the tokens. Each file holds `spectrum_flux`, `spectrum_lambda`, `spectrum_ivar`, `spectrum_mask`, `spectrum_lsf_sigma`, and one array per target.
+2. `downstream.probe` trains a learnable-query cross-attention layer and an MLP on the cached tokens. It holds out 10% of the training file for model selection and evaluates the test file once.
+
+```bash
+python -m downstream.embed --checkpoint model.ckpt --targets Z_HP \
+    --input train.hdf5 test.hdf5 --output cache/train.hdf5 cache/test.hdf5
+python -m downstream.probe --train cache/train.hdf5 --test cache/test.hdf5 \
+    --targets Z_HP --relative --output results/redshift.json
+```
+
+`--relative` reports redshift residuals as $(z_\mathrm{pred} - z_\mathrm{true}) / (1 + z_\mathrm{true})$. Pass several names to `--targets` for multi-output tasks such as stellar parameters.
+
 ## Tests
 
 ```bash
