@@ -1,0 +1,26 @@
+# https://lightning.ai/docs/pytorch/stable/api/lightning.pytorch.callbacks.ModelCheckpoint.html
+# val_gap: macro mean over surveys of the normalized excess MSE (see OmniSpectra.on_validation_epoch_end).
+# The pixel-pooled val_loss is dominated by the noisiest survey.
+model_checkpoint:
+  _target_: lightning.pytorch.callbacks.ModelCheckpoint
+  monitor: "val_gap"
+  mode: "min"
+  save_last: True
+  save_top_k: 1
+
+step_checkpoint:
+  _target_: lightning.pytorch.callbacks.ModelCheckpoint
+  dirpath: ${paths.output_dir}/checkpoints
+  filename: "step{step}"
+  every_n_train_steps: 10000
+  save_top_k: -1
+
+# https://lightning.ai/docs/pytorch/latest/api/lightning.pytorch.callbacks.TQDMProgressBar.html
+progress_bar:
+  _target_: lightning.pytorch.callbacks.TQDMProgressBar
+  refresh_rate: 400
+  leave: true
+
+logger:
+  _target_: utils.logger.TrainLogger
+  filename: Train

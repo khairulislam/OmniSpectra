@@ -1,0 +1,45 @@
+_target_: models.omnispectra.OmniSpectra
+
+# Encoder
+encoder_embed_dim: 384
+num_encoder_layers: 6
+encoder_num_heads: 6
+mlp_ratio: 4.0
+dropout: 0.0
+
+# Decoder
+decoder_embed_dim: 128
+decoder_num_heads: 4
+num_decoder_layers: 4
+use_implicit_decoder: true           # false: per-patch broadcast decoder (ablation)
+use_lsf_bandlimited_decoder: true    # false: no LSF gate on the Fourier basis (ablation)
+
+# Components compared in the paper's ablation
+patcher_mode: "wavelength_anchored"  # "linear": mean pooling of linearly projected pixels
+pos_encoding: "log_lambda_hybrid"    # "index": learned patch-index embedding
+
+# Masked-reconstruction objective
+mask_ratio: 0.5                      # fraction of valid patches masked per step
+chi2_sys_sigma: 0.05                 # chi^2 weight w = ivar / (1 + ivar * sigma^2)
+
+# Positional code / implicit decoder frequency ranges
+patch_channels: 1
+pe_log_period_min: 1.0e-3
+pe_log_period_max: 2.0
+pe_anchor_angstrom: 5500.0           # fixed global anchor lambda_0 (A)
+max_patches: 1024                    # table size for pos_encoding=index; >= data.collate_fn.max_seq_len
+fourier_period_min: 1.0e-4           # log-lambda units (~30 km/s)
+fourier_period_max: 1.0
+
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: true
+  lr: 1.0e-4
+  weight_decay: 1.0e-2
+  betas: [0.9, 0.95]
+
+lr_scheduler:
+  _target_: torch.optim.lr_scheduler.CosineAnnealingLR
+  _partial_: true
+  T_max: 100
+  eta_min: 1.0e-6

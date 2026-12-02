@@ -1,0 +1,21 @@
+# @package _global_
+# OmniSpectra pretrained on SDSS only, for the cross-survey generalization test
+# (evaluated on DESI and APOGEE without further pretraining). 20K optimizer steps,
+# global batch 192 = 64 per device x 3 gradient-accumulation steps x 1 device.
+#
+#   python train.py experiment=omnispectra_sdss
+
+defaults:
+  - omnispectra
+  - override /data: sdss
+  - _self_
+
+task_name: "omnispectra_sdss"
+
+data:
+  batch_size: 64
+
+trainer:
+  max_steps: 20000
+  limit_train_batches: 15000
+  accumulate_grad_batches: 3

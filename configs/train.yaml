@@ -1,0 +1,29 @@
+defaults:
+  - data: panchromatic
+  - model: omnispectra
+  - callbacks: default
+  - trainer: default
+  - paths: default
+  - hydra: default
+  - _self_
+  - experiment: ~
+
+# tags to help you identify your experiments
+# override from command line with `python train.py tags="[first_tag, second_tag]"`
+tags: ["dev"]
+
+# task name, determines the output directory path (experiments override it)
+task_name: "omnispectra"
+
+# resume training from a checkpoint
+ckpt_path: null
+
+# seed for random number generators in pytorch, numpy and python.random
+seed: 42
+
+extras:
+  ignore_warnings: False
+  # ask for tags if none are provided
+  enforce_tags: True
+  # pretty print config tree at the start of the run using Rich library
+  print_config: True

@@ -1,14 +1,10 @@
-astropy
-datasets
 h5py
+hydra-colorlog
 hydra-core
-jsonargparse
 lightning
-matplotlib
 numpy
-pandas
+pytest
 rich
 scikit-learn
 torch
-torchvision
 tqdm

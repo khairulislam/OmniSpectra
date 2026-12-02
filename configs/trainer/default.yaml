@@ -1,0 +1,11 @@
+_target_: lightning.pytorch.trainer.Trainer
+
+default_root_dir: ${paths.output_dir}
+max_steps: 40000
+
+accelerator: gpu
+devices: 1
+precision: null
+gradient_clip_val: 1.
+
+enable_checkpointing: true

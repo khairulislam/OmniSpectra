@@ -1,0 +1,12 @@
+defaults:
+  - default
+
+strategy: ddp
+accelerator: gpu
+devices: auto
+
+# One epoch = limit_train_batches batches per device. GroupedSpectrumloader shards its own
+# batch sampler, so Lightning must not wrap it with a distributed sampler.
+limit_train_batches: 5000
+limit_val_batches: 600
+use_distributed_sampler: false

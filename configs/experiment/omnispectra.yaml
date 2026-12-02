@@ -1,0 +1,25 @@
+# @package _global_
+# Reported OmniSpectra pretraining recipe: all four surveys (DESI, SDSS, APOGEE, GALAH),
+# 40K optimizer steps, global batch 192 = 96 per device x 2 gradient-accumulation steps x
+# 1 device. Scale `+trainer.accumulate_grad_batches` down as the device count goes up.
+#
+#   python train.py experiment=omnispectra
+#
+# Component ablations (one component swapped for its conventional alternative):
+#   model.patcher_mode=linear                # tokenizer
+#   model.pos_encoding=index                 # positional code
+#   model.use_implicit_decoder=false         # decoder
+#   model.use_lsf_bandlimited_decoder=false  # LSF gate
+
+defaults:
+  - override /data: panchromatic
+  - override /trainer: ddp
+
+task_name: "omnispectra"
+
+data:
+  batch_size: 96
+  num_workers: 12
+
+trainer:
+  accumulate_grad_batches: 2
