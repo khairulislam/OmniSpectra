@@ -67,17 +67,29 @@ python -m downstream.embed --checkpoint model.ckpt --targets TEFF LOGG FEH \
 python -m downstream.probe --train cache/mws_train.hdf5 --test cache/mws_test.hdf5 --targets TEFF LOGG FEH
 ```
 
-### Stellar parameters from APOGEE
+### Stellar parameters from APOGEE and GALAH
 
-The paper's APOGEE result uses a 12,500-spectrum random sample of APOGEE DR17 (ASPCAP `teff`, `logg`, `fe_h`), split 80/20, and averages five runs. `data_prep.sample_apogee` draws one run's sample; run it with `--seed 43` to `--seed 47`. The probe regresses $\log_{10} T_\mathrm{eff}$, `LOGG` and `FEH`, and reports $R^2$ in that space and $\sigma_\mathrm{MAD}$ in K and dex.
+The paper's APOGEE result uses a 12,500-spectrum random sample of APOGEE DR17 (ASPCAP `teff`, `logg`, `fe_h`), split 80/20, and averages five runs. `data_prep.sample_stellar` draws one run's sample and split; run it with `--seed 43` to `--seed 47`. GALAH uses the same protocol with `--survey galah`. It keeps stars with `flag_sp == 0` and `flag_fe_h == 0`, and it is not a result in the paper. The probe regresses $\log_{10} T_\mathrm{eff}$, `LOGG` and `FEH`, and reports $R^2$ in that space and $\sigma_\mathrm{MAD}$ in K and dex.
 
 ```bash
-python -m data_prep.sample_apogee --root $DATA/apogee_sdss_ii --save-dir $DATA/apogee_probe_s43 --seed 43
+python -m data_prep.sample_stellar --survey apogee --root $DATA/apogee_sdss_ii --save-dir $DATA/apogee_probe_s43 --seed 43
 python -m downstream.embed --checkpoint model.ckpt --targets TEFF LOGG FEH --max-seq-len 400 \
     --input $DATA/apogee_probe_s43/apogee_{train,test}.hdf5 --output cache/apogee_train.hdf5 cache/apogee_test.hdf5
 python -m downstream.probe --train cache/apogee_train.hdf5 --test cache/apogee_test.hdf5 \
     --targets TEFF LOGG FEH --log-targets TEFF --seed 43
 ```
+
+### Redshift and galaxy properties from DESI and PROVABGS
+
+`data_prep.merge_provabgs_desi` matches the PROVABGS catalog to DESI spectra on `TARGETID` and derives the labels from the best-fit SED model (requires `pip install provabgs`): `Z_HP`, `LOG_MSTAR`, `TAGE_MW`, `Z_MW` (natural log of the mass-weighted metallicity) and `sSFR`, defined as $\log_{10}(\mathrm{SFR}/M_\star)$ with $M_\star$ the surviving stellar mass. Redshift uses `--targets Z_HP --relative`. Galaxy properties use `--targets Z_MW LOG_MSTAR TAGE_MW sSFR`.
+
+```bash
+python -m data_prep.merge_provabgs_desi --desi-root $DATA/desi --provabgs-path provabgs.hdf5 --save-dir $DATA/provabgs_desi_merged
+```
+
+## Reproducibility
+
+Every random step takes a seed: the sample and split in `data_prep`, and the validation split, head initialization and batch order in `downstream.probe`. The same seed gives the same result on the same hardware. GPU kernels can still differ in the last digits across devices.
 
 ## Tests
 
