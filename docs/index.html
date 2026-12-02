@@ -4,162 +4,139 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>OmniSpectra: A Unified Foundation Model for Universal Spectra Representation Learning</title>
-<meta name="description" content="OmniSpectra (AAAI 2027) is a wavelength-native foundation model that learns one representation for astronomical spectra from instruments with different wavelength grids and resolutions.">
+<meta name="description" content="OmniSpectra (AAAI 2027) is a wavelength-native foundation model that reads astronomical spectra from heterogeneous instruments at their native resolution.">
 <meta property="og:title" content="OmniSpectra: A Unified Foundation Model for Universal Spectra Representation Learning">
 <meta property="og:description" content="One 12.2M-parameter model for spectra from eight surveys, at their native resolution. AAAI 2027.">
 <meta property="og:image" content="figures/architecture.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,700;1,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
+/* One type scale: 16px body, 14px secondary (captions, tables, notes), 12px labels. */
 :root{
-  --bg:#ffffff; --surface:#f8fafc; --surface2:#f1f5f9; --border:#dde3ea;
+  --fs-body:1rem; --fs-small:.875rem; --fs-label:.75rem; --fs-h3:1.125rem; --fs-h2:1.75rem;
+  --fig-col:520px; --content:932px;
+  --bg:#fff; --surface:#f8fafc; --surface2:#f1f5f9; --border:#dde3ea;
   --accent:#1a56db; --accent-dark:#1e3a8a; --accent-soft:#eef4ff;
-  --text:#111827; --text-dim:#4b5563; --text-faint:#9ca3af; --ours:#eef5ff;
+  --text:#111827; --text-dim:#4b5563; --text-faint:#6b7280; --ours:#eef5ff;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;scroll-padding-top:64px}
-body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.7;-webkit-font-smoothing:antialiased}
+body{font-family:'Inter',system-ui,sans-serif;font-size:var(--fs-body);background:var(--bg);color:var(--text);line-height:1.7;-webkit-font-smoothing:antialiased}
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 .container{max-width:980px;margin:0 auto;padding:0 24px}
+p{font-size:var(--fs-body);color:var(--text-dim);margin-bottom:14px}
+p strong{color:var(--text)}
 
-/* ---------- nav ---------- */
-nav{position:sticky;top:0;z-index:100;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+/* nav */
+nav{position:sticky;top:0;z-index:100;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
 .nav-inner{max-width:980px;margin:0 auto;padding:0 24px;height:56px;display:flex;align-items:center;justify-content:space-between}
-.nav-brand{font-weight:700;font-size:1rem;color:var(--text)}
+.nav-brand{font-weight:700;color:var(--text)}
 .nav-brand span{color:var(--accent)}
-.nav-links{display:flex;gap:24px;list-style:none;font-size:.86rem}
+.nav-links{display:flex;gap:24px;list-style:none;font-size:var(--fs-small)}
 .nav-links a{color:var(--text-dim);font-weight:500}
 .nav-links a:hover,.nav-links a.active{color:var(--accent);text-decoration:none}
 
-/* ---------- hero ---------- */
+/* hero */
 .hero-band{background:radial-gradient(1200px 420px at 50% -60px,#e3edff 0%,rgba(227,237,255,0) 70%),linear-gradient(#fbfdff,#fff);border-bottom:1px solid var(--border)}
-.hero{text-align:center;padding:64px 24px 40px}
-.venue-tag{display:inline-block;font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:var(--accent);padding:5px 14px;border-radius:999px;margin-bottom:22px}
-h1.title{font-family:'Playfair Display',Georgia,serif;font-size:clamp(1.8rem,4.4vw,2.9rem);line-height:1.2;letter-spacing:-.01em;margin:0 auto 26px;max-width:860px}
+.hero{text-align:center;padding:56px 24px 40px}
+.venue-tag{display:inline-block;font-size:var(--fs-label);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:var(--accent);padding:5px 14px;border-radius:999px;margin-bottom:20px}
+h1.title{font-family:'Playfair Display',Georgia,serif;font-size:clamp(1.8rem,4.2vw,2.6rem);line-height:1.25;margin:0 auto 24px;max-width:860px}
 h1.title .brand{color:var(--accent-dark)}
-.authors{font-size:1.04rem;margin-bottom:6px}
+.authors{margin-bottom:4px}
 .author{margin:0 10px;white-space:nowrap;font-weight:500}
 .author sup{color:var(--accent);font-weight:600}
-.affils{font-size:.86rem;color:var(--text-dim);margin-bottom:28px;line-height:1.9}
+.affils{font-size:var(--fs-small);color:var(--text-dim);margin-bottom:26px;line-height:1.9}
 .affils span{margin:0 8px;white-space:nowrap}
 .badge-row{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
-.badge{display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:999px;font-size:.86rem;font-weight:500;color:#fff;background:#1f2937;transition:transform .15s,background .15s}
-.badge:hover{background:#000;text-decoration:none;transform:translateY(-1px)}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:999px;font-size:var(--fs-small);font-weight:500;color:#fff;background:#1f2937}
+.badge:hover{background:#000;text-decoration:none}
 .badge svg{width:15px;height:15px}
-.teaser{margin:40px auto 0;max-width:980px;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 18px 40px -20px rgba(30,58,138,.25);overflow:hidden}
-.teaser img{display:block;width:100%;padding:18px 18px 8px;cursor:zoom-in}
-.teaser .cap{font-size:.84rem;color:var(--text-dim);padding:10px 22px 16px;text-align:left}
-.teaser .cap b{color:var(--text)}
-
-/* ---------- key numbers ---------- */
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:30px auto 0;max-width:980px}
-.stat{padding:6px 10px;text-align:center;border-left:1px solid var(--border)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:36px auto 0;max-width:var(--content)}
+.stat{padding:4px 10px;text-align:center;border-left:1px solid var(--border)}
 .stat:first-child{border-left:none}
-.stat .num{font-size:1.9rem;font-weight:700;color:var(--accent-dark);letter-spacing:-.02em;line-height:1.2}
-.stat .lbl{font-size:.8rem;color:var(--text-dim);line-height:1.4}
+.stat .num{font-size:var(--fs-h2);font-weight:700;color:var(--accent-dark);line-height:1.3}
+.stat .lbl{font-size:var(--fs-small);color:var(--text-dim);line-height:1.4}
 
-/* ---------- sections ---------- */
-.section{padding:64px 0}
+/* sections */
+.section{padding:60px 0}
 .section + .section{border-top:1px solid var(--border)}
-.eyebrow{font-size:.74rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
-h2.sec-title{font-size:1.6rem;font-weight:700;letter-spacing:-.01em;margin-bottom:18px;line-height:1.3}
-h3.sub-title{font-size:1.08rem;font-weight:600;margin:36px 0 10px}
-p{font-size:.95rem;color:var(--text-dim);line-height:1.8;margin-bottom:14px}
-p strong{color:var(--text)}
-.lead{font-size:1.06rem;color:var(--text);line-height:1.8}
+.eyebrow{font-size:var(--fs-label);font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+h2.sec-title{font-size:var(--fs-h2);font-weight:700;line-height:1.3;margin-bottom:16px}
+h3{font-size:var(--fs-h3);font-weight:600;line-height:1.4;margin:0 0 8px}
+h3.sub-title{margin-top:40px}
 
-details.paper-abstract{margin-top:18px;border:1px solid var(--border);border-radius:8px;padding:12px 18px;background:var(--surface)}
-details.paper-abstract summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:.88rem}
-details.paper-abstract p{margin:12px 0 4px;font-size:.9rem}
+/* cards */
+.findings{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:24px}
+.finding{border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:10px;padding:16px}
+.finding .task{font-size:var(--fs-label);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint)}
+.finding .big{font-size:var(--fs-h2);font-weight:700;margin:2px 0}
+.finding .vs{font-size:var(--fs-small);color:var(--text-dim);line-height:1.5}
 
-/* ---------- findings ---------- */
-.findings{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
-.finding{border:1px solid var(--border);border-radius:10px;padding:18px 16px 14px;background:#fff;border-top:3px solid var(--accent)}
-.finding .task{font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint)}
-.finding .big{font-size:1.55rem;font-weight:700;color:var(--text);margin:4px 0 2px;letter-spacing:-.01em}
-.finding .vs{font-size:.8rem;color:var(--text-dim);line-height:1.5}
+/* figures: every figure image is shown at one of two widths, chosen so text inside figures renders at a similar size */
+figure{margin:0}
+.fig{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#fff}
+.fig img{display:block;width:100%;height:auto;padding:10px;cursor:zoom-in}
+.fig figcaption{font-size:var(--fs-small);color:var(--text-dim);padding:10px 14px;border-top:1px solid var(--border);background:var(--surface);line-height:1.6}
+.fig figcaption b{color:var(--text)}
+.fig.full{margin:24px auto}
+.row{display:grid;grid-template-columns:1fr var(--fig-col);gap:32px;align-items:center;margin:36px 0}
+.step-num{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:var(--fs-small);margin-bottom:10px}
 
-/* ---------- demo ---------- */
-.demo{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:22px 24px 18px;margin-top:26px}
+/* demo */
+.demo{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:20px 22px;margin-top:24px}
 .demo-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-.demo-head h4{font-size:1rem;font-weight:600}
-.demo-ctrl{display:flex;align-items:center;gap:12px;font-size:.88rem;color:var(--text-dim)}
-.demo-ctrl input{width:220px;accent-color:var(--accent)}
-.demo-ctrl output{font-family:'JetBrains Mono',monospace;color:var(--text);min-width:64px}
-.demo canvas{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--border);border-radius:8px}
-.demo-read{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
-.readout{background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px 14px}
-.readout .k{font-size:.74rem;color:var(--text-faint);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
-.readout .v{font-family:'JetBrains Mono',monospace;font-size:1.05rem;color:var(--text)}
-.readout.good{border-color:#93c5fd;background:var(--accent-soft)}
-.readout.good .v{color:var(--accent-dark)}
-.demo-note{font-size:.78rem;color:var(--text-faint);margin-top:10px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff}
+.seg button{font:500 var(--fs-small) 'Inter',sans-serif;padding:7px 14px;border:none;background:none;color:var(--text-dim);cursor:pointer}
+.seg button.on{background:var(--accent);color:#fff}
+.demo canvas{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--border);border-radius:8px;cursor:pointer}
+.demo-read{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.readout{background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px 12px}
+.readout .k{font-size:var(--fs-label);color:var(--text-faint);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.readout .v{font-family:'JetBrains Mono',monospace;font-size:var(--fs-small);color:var(--text)}
+.readout.hl{border-color:#93c5fd;background:var(--accent-soft)}
+.readout.hl .v{color:var(--accent-dark);font-weight:500}
+.note{font-size:var(--fs-small);color:var(--text-faint);margin-top:10px}
 
-/* ---------- method steps ---------- */
-.step{display:grid;grid-template-columns:1fr 1.1fr;gap:34px;align-items:center;margin:44px 0}
-.step.stack{grid-template-columns:1fr;gap:18px}
-.step-num{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:.88rem;margin-bottom:10px}
-.step h3{font-size:1.15rem;font-weight:600;margin-bottom:8px}
-.eq-block{font-family:'JetBrains Mono',monospace;font-size:.86rem;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px 18px;margin:12px 0 16px;overflow-x:auto}
-
-/* ---------- figures ---------- */
-.fig-wrap{border:1px solid var(--border);border-radius:10px;overflow:hidden;margin:22px auto;background:#fff}
-.fig-wrap img{display:block;width:100%;height:auto;padding:14px;cursor:zoom-in}
-.fig-caption{font-size:.82rem;color:var(--text-dim);padding:10px 16px;border-top:1px solid var(--border);background:var(--surface);line-height:1.6}
-.fig-caption b{color:var(--text)}
-.step .fig-wrap{margin:0}
-.fig-pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:22px 0}
-.fig-pair .fig-wrap{margin:0}
-
-/* ---------- tabs + tables ---------- */
-.tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);margin:26px 0 0}
-.tab{font:inherit;font-size:.88rem;font-weight:500;color:var(--text-dim);background:none;border:none;border-bottom:2px solid transparent;padding:10px 14px;cursor:pointer;margin-bottom:-1px}
-.tab:hover{color:var(--text)}
+/* tabs + tables: all tables full width, one font size */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);margin-top:20px}
+.tab{font:500 var(--fs-small) 'Inter',sans-serif;color:var(--text-dim);background:none;border:none;border-bottom:2px solid transparent;padding:10px 14px;cursor:pointer;margin-bottom:-1px}
 .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
-.panel{display:none;padding-top:18px}
+.panel{display:none;padding-top:16px}
 .panel.active{display:block}
 .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px}
-table{width:100%;border-collapse:collapse;font-size:.86rem;font-variant-numeric:tabular-nums}
-th,td{padding:8px 12px;text-align:center;border-bottom:1px solid var(--border)}
-th{background:var(--surface2);font-weight:600;color:var(--text)}
+table{width:100%;border-collapse:collapse;font-size:var(--fs-small);font-variant-numeric:tabular-nums}
+th,td{padding:7px 12px;text-align:center;border-bottom:1px solid var(--border)}
+th{background:var(--surface2);font-weight:600}
 td:first-child,th:first-child{text-align:left}
 tr:last-child td{border-bottom:none}
 tr.ours td{background:var(--ours)}
 tr.ours td:first-child{font-weight:600;color:var(--accent-dark)}
-tr.group td{background:var(--surface);font-style:italic;color:var(--text-dim);text-align:center;font-size:.8rem}
+tr.group td{background:var(--surface);font-style:italic;color:var(--text-dim);text-align:center}
 .best{font-weight:700;color:var(--text)}
 .second{text-decoration:underline;text-underline-offset:3px}
-.table-note{font-size:.79rem;color:var(--text-faint);margin-top:8px}
-
-/* ---------- bibtex / logos ---------- */
-.bibtex-wrap{position:relative}
-.bibtex-code{font-family:'JetBrains Mono',monospace;font-size:.8rem;background:#0f172a;color:#e2e8f0;border-radius:10px;padding:22px 24px;white-space:pre;overflow-x:auto;line-height:1.65}
-.copy-btn{position:absolute;top:12px;right:12px;font:500 .75rem 'Inter',sans-serif;padding:5px 12px;border:1px solid #334155;border-radius:6px;background:#1e293b;color:#cbd5e1;cursor:pointer}
-.copy-btn:hover{color:#fff;border-color:#64748b}
-.logo-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:44px;margin-top:28px}
-.logo-row img{display:block;opacity:.85;transition:opacity .15s}
-.logo-row a:hover img{opacity:1}
 ul.plain{margin:4px 0 14px 20px}
-ul.plain li{font-size:.95rem;color:var(--text-dim);line-height:1.8;margin-bottom:6px}
+ul.plain li{color:var(--text-dim);margin-bottom:6px}
 
-footer{border-top:1px solid var(--border);padding:30px 0;text-align:center;font-size:.8rem;color:var(--text-faint);background:var(--surface)}
+/* citation, logos */
+.bibtex-wrap{position:relative}
+.bibtex-code{font-family:'JetBrains Mono',monospace;font-size:var(--fs-small);background:#0f172a;color:#e2e8f0;border-radius:10px;padding:20px 22px;white-space:pre;overflow-x:auto;line-height:1.6}
+.copy-btn{position:absolute;top:12px;right:12px;font:500 var(--fs-label) 'Inter',sans-serif;padding:5px 12px;border:1px solid #334155;border-radius:6px;background:#1e293b;color:#cbd5e1;cursor:pointer}
+.logo-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:44px;margin-top:24px}
+.logo-row img{display:block;opacity:.85}
+footer{border-top:1px solid var(--border);padding:26px 0;text-align:center;background:var(--surface)}
+footer p{font-size:var(--fs-small);color:var(--text-faint);margin:0}
 
-/* ---------- lightbox ---------- */
 #lightbox{position:fixed;inset:0;background:rgba(15,23,42,.88);display:none;align-items:center;justify-content:center;z-index:200;cursor:zoom-out;padding:3vw}
 #lightbox.open{display:flex}
 #lightbox img{max-width:100%;max-height:100%;background:#fff;border-radius:8px;padding:12px}
 
-.reveal{opacity:0;transform:translateY(16px);transition:opacity .5s ease,transform .5s ease}
-.reveal.visible{opacity:1;transform:none}
-
-@media (max-width:820px){
-  .nav-links{gap:14px;font-size:.8rem}
-  .stats,.findings{grid-template-columns:repeat(2,1fr)}
+@media (max-width:860px){
+  .nav-links{gap:12px}
+  .stats,.findings,.demo-read{grid-template-columns:repeat(2,1fr)}
   .stat:nth-child(3){border-left:none}
-  .step,.fig-pair{grid-template-columns:1fr}
-  .demo-read{grid-template-columns:1fr}
+  .row{grid-template-columns:1fr}
 }
 </style>
 </head>
@@ -170,7 +147,7 @@ footer{border-top:1px solid var(--border);padding:30px 0;text-align:center;font-
     <span class="nav-brand">Omni<span>Spectra</span></span>
     <ul class="nav-links">
       <li><a href="#overview">Overview</a></li>
-      <li><a href="#idea">Key Idea</a></li>
+      <li><a href="#native">Native resolution</a></li>
       <li><a href="#method">Method</a></li>
       <li><a href="#results">Results</a></li>
       <li><a href="#citation">Cite</a></li>
@@ -178,7 +155,6 @@ footer{border-top:1px solid var(--border);padding:30px 0;text-align:center;font-
   </div>
 </nav>
 
-<!-- ================= HERO ================= -->
 <header class="hero-band">
   <div class="hero container">
     <div class="venue-tag">AAAI 2027</div>
@@ -195,195 +171,143 @@ footer{border-top:1px solid var(--border);padding:30px 0;text-align:center;font-
       <span><sup>3</sup>School of Data Science, University of Virginia</span>
     </div>
     <div class="badge-row">
-      <a class="badge" href="https://arxiv.org/pdf/2601.15351">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-        Paper
-      </a>
-      <a class="badge" href="https://arxiv.org/abs/2601.15351">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-        arXiv
-      </a>
-      <a class="badge" href="https://github.com/khairulislam/OmniSpectra">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.390 7.86 10.91.58.11.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z"/></svg>
-        Code
-      </a>
-      <a class="badge" href="#citation">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21c3 0 7-1 7-8V5H3v7h4c0 4-2 5-4 5z"/><path d="M14 21c3 0 7-1 7-8V5h-7v7h4c0 4-2 5-4 5z"/></svg>
-        BibTeX
-      </a>
+      <a class="badge" href="https://arxiv.org/pdf/2601.15351"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Paper</a>
+      <a class="badge" href="https://arxiv.org/abs/2601.15351"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>arXiv</a>
+      <a class="badge" href="https://github.com/khairulislam/OmniSpectra"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.390 7.86 10.91.58.11.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z"/></svg>Code</a>
+      <a class="badge" href="#citation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21c3 0 7-1 7-8V5H3v7h4c0 4-2 5-4 5z"/><path d="M14 21c3 0 7-1 7-8V5h-7v7h4c0 4-2 5-4 5z"/></svg>BibTeX</a>
     </div>
 
-    <figure class="teaser">
-      <img src="figures/architecture.png" alt="OmniSpectra architecture: spectra from heterogeneous instruments are patchified, tokenized, encoded with RoPE on a universal log-wavelength axis, and reconstructed by a decoder with an LSF gate">
-      <figcaption class="cap"><b>OmniSpectra at a glance.</b> Spectra from different instruments are cut into patches of native pixels, turned into tokens, and placed on one shared log-wavelength axis, where cosmological redshift becomes a simple shift. A decoder gated by each instrument's resolution reconstructs the spectrum at its own wavelengths.</figcaption>
+    <figure class="fig full" style="margin-top:36px">
+      <img src="figures/architecture.png" alt="OmniSpectra architecture">
+      <figcaption style="text-align:left"><b>OmniSpectra architecture.</b> The encoder extracts local morphology and places tokens in continuous log-wavelength (log&nbsp;&lambda;) space. The cross-attention Fourier decoder reconstructs at native coordinates, with an LSF gate tied to the instrument's resolution.</figcaption>
     </figure>
 
     <div class="stats">
-      <div class="stat"><div class="num">6.4M</div><div class="lbl">spectra used for pretraining</div></div>
-      <div class="stat"><div class="num">8</div><div class="lbl">surveys, optical to near-infrared</div></div>
-      <div class="stat"><div class="num">12.2M</div><div class="lbl">parameters in the full model</div></div>
-      <div class="stat"><div class="num">0</div><div class="lbl">resampling or interpolation of inputs</div></div>
+      <div class="stat"><div class="num">6.4M</div><div class="lbl">pretraining spectra</div></div>
+      <div class="stat"><div class="num">8</div><div class="lbl">surveys, native grids</div></div>
+      <div class="stat"><div class="num">12.2M</div><div class="lbl">parameters</div></div>
+      <div class="stat"><div class="num">32</div><div class="lbl">native pixels per token</div></div>
     </div>
   </div>
 </header>
 
 <main class="container">
 
-<!-- ================= OVERVIEW ================= -->
-<section class="section reveal" id="overview">
+<section class="section" id="overview">
   <div class="eyebrow">Overview</div>
-  <h2 class="sec-title">One model for spectra from any instrument</h2>
-  <p class="lead">Telescopes record <strong>spectra</strong>: how much light an object emits at each wavelength. Every instrument records them on its own wavelength grid, at its own resolution. Machine learning models usually treat a spectrum as a numbered list of pixels, so the same physical feature lands at a different position on each instrument, and surveys must be resampled onto a shared grid before one model can use them.</p>
-  <p class="lead"><strong>OmniSpectra</strong> removes that step. It places every measurement at its physical wavelength, so one 12.2M-parameter model reads spectra from eight surveys at their native resolution and matches or outperforms larger models across four downstream tasks.</p>
+  <h2 class="sec-title">Abstract</h2>
+  <p>Standard sequence models encode position by token rank rather than physical coordinate, typically forcing practitioners to destructively resample continuous physical signals such as spectra observed across heterogeneous instruments. We identify this coordinate mismatch as a structural limitation in cross-instrument representation learning, and propose OmniSpectra, a wavelength-native foundation model for spectral representation learning: a continuous-coordinate masked autoencoder that discards the integer pixel indexing of sequence modeling. Mapping physical coordinates to a logarithmic basis turns the multiplicative scaling induced by cosmological redshift into a uniform additive shift. In continuous rotary position embeddings, this shared shift cancels from relative token distances rather than producing grid-dependent positional distortion. We further counter the spectral bias inherent to implicit neural decoders with a physics-grounded, resolution-gated Fourier decoder that provides anti-aliasing. Pretrained on eight surveys and benchmarked against seven baselines, our model reaches state-of-the-art performance with only 12.2M parameters while outperforming substantially larger models, indicating that encoding physical structure can substitute for parameter scale.</p>
 
   <div class="findings">
-    <div class="finding">
-      <div class="task">Stellar parameters</div>
-      <div class="big">6 / 6</div>
-      <div class="vs">best R<sup>2</sup> for T<sub>eff</sub>, log g, [Fe/H] on both SDSS and APOGEE</div>
-    </div>
-    <div class="finding">
-      <div class="task">Galaxy properties</div>
-      <div class="big">0.72 R<sup>2</sup></div>
-      <div class="vs">on star formation rate, vs. 0.67 for the best baseline; best on all four properties</div>
-    </div>
-    <div class="finding">
-      <div class="task">Classification</div>
-      <div class="big">3 / 3</div>
-      <div class="vs">best F1 on galaxy, quasar, and star, and strongest with few labels</div>
-    </div>
-    <div class="finding">
-      <div class="task">Redshift (hybrid)</div>
-      <div class="big">0.06%</div>
-      <div class="vs">catastrophic outliers, vs. 0.28% for the template fitter alone</div>
-    </div>
+    <div class="finding"><div class="task">Throughput</div><div class="big">1,387/s</div><div class="vs">spectra on DESI, highest of all models; AION-1: 172/s</div></div>
+    <div class="finding"><div class="task">Parameters</div><div class="big">12.2M</div><div class="vs">vs. 314M (AION-1) and 370M (AstroCLIP)</div></div>
+    <div class="finding"><div class="task">Stellar parameters</div><div class="big">6 / 6</div><div class="vs">best R<sup>2</sup> on SDSS and APOGEE</div></div>
+    <div class="finding"><div class="task">Classification</div><div class="big">3 / 3</div><div class="vs">best F1 on galaxy, quasar, star</div></div>
   </div>
-
-  <details class="paper-abstract">
-    <summary>Read the paper abstract</summary>
-    <p>Standard sequence models encode position by token rank rather than physical coordinate, typically forcing practitioners to destructively resample continuous physical signals such as spectra observed across heterogeneous instruments. We identify this coordinate mismatch as a structural limitation in cross-instrument representation learning, and propose OmniSpectra, a wavelength-native foundation model for spectral representation learning: a continuous-coordinate masked autoencoder that discards the integer pixel indexing of sequence modeling. Mapping physical coordinates to a logarithmic basis turns the multiplicative scaling induced by cosmological redshift into a uniform additive shift. In continuous rotary position embeddings, this shared shift cancels from relative token distances rather than producing grid-dependent positional distortion. We further counter the spectral bias inherent to implicit neural decoders with a physics-grounded, resolution-gated Fourier decoder that provides anti-aliasing. Pretrained on eight surveys and benchmarked against seven baselines, our model reaches state-of-the-art performance with only 12.2M parameters while outperforming substantially larger models, indicating that encoding physical structure can substitute for parameter scale.</p>
-  </details>
 </section>
 
-<!-- ================= KEY IDEA ================= -->
-<section class="section reveal" id="idea">
-  <div class="eyebrow">Key idea</div>
-  <h2 class="sec-title">Position by wavelength, not by pixel</h2>
-  <p>Instruments in our corpus differ by up to 25&times; in how densely they sample wavelength. A model that numbers its inputs by pixel sees the hydrogen H&alpha; line at one position on one survey and at another position on a second survey. Redshift makes it worse: as the universe expands, every wavelength of a distant galaxy is multiplied by (1&nbsp;+&nbsp;<i>z</i>), which changes how many pixels separate two lines.</p>
-  <p>On a <strong>logarithmic</strong> wavelength axis, that stretch becomes a constant shift, log&nbsp;&lambda;<sub>obs</sub> = log&nbsp;&lambda;<sub>rest</sub> + log(1&nbsp;+&nbsp;<i>z</i>), and the distance between two lines no longer depends on the instrument or the redshift. Move the slider to see it.</p>
+<section class="section" id="native">
+  <div class="eyebrow">Native resolution</div>
+  <h2 class="sec-title">Every instrument at its own grid</h2>
+  <p>The eight pretraining surveys range from 3,851 to 16,384 pixels per spectrum and from resolving power R&nbsp;&asymp;&nbsp;1,500 to 34,000. OmniSpectra groups every P&nbsp;=&nbsp;32 native pixels into one token, so sequence length follows the instrument, and positions each token by its log wavelength instead of its sequence index. No spectrum is resampled.</p>
 
   <div class="demo">
     <div class="demo-head">
-      <h4>Interactive: redshift a spectrum</h4>
-      <label class="demo-ctrl">redshift <i>z</i>
-        <input type="range" id="zslider" min="0" max="0.6" step="0.005" value="0">
-        <output id="zout">0.000</output>
-      </label>
+      <h3 style="margin:0">Interactive: tokens of each survey</h3>
+      <div class="seg" role="group" aria-label="Token position">
+        <button id="m-idx">Position by token index</button>
+        <button id="m-log" class="on">Position by log &lambda; (OmniSpectra)</button>
+      </div>
     </div>
-    <canvas id="demo" width="1800" height="640"></canvas>
+    <canvas id="demo" width="1772" height="790"></canvas>
     <div class="demo-read">
-      <div class="readout"><div class="k">H&beta; to H&alpha;, instrument A</div><div class="v" id="rA">-</div></div>
-      <div class="readout"><div class="k">H&beta; to H&alpha;, instrument B</div><div class="v" id="rB">-</div></div>
-      <div class="readout good"><div class="k">H&beta; to H&alpha;, log-wavelength</div><div class="v" id="rL">-</div></div>
+      <div class="readout"><div class="k">Survey</div><div class="v" id="r-name">-</div></div>
+      <div class="readout"><div class="k">Wavelength, R</div><div class="v" id="r-wl">-</div></div>
+      <div class="readout"><div class="k">Native pixels</div><div class="v" id="r-px">-</div></div>
+      <div class="readout hl"><div class="k">Tokens (P = 32)</div><div class="v" id="r-tok">-</div></div>
     </div>
-    <div class="demo-note">Illustration with a synthetic spectrum and two hypothetical instruments sampling every 1.0&nbsp;&Aring; (A) and 2.5&nbsp;&Aring; (B). Pixel distance differs between instruments and grows with redshift; the log-wavelength distance stays at ln(6563/4861) for every instrument and every redshift.</div>
+    <p class="note">Click a row to select a survey. Each tick is one token; the red mark is the token containing 6,563&nbsp;&Aring; (H&alpha;). Pixel counts, wavelength ranges, and R are from the paper's Table&nbsp;A1; tokens are &lfloor;pixels / 32&rfloor; before APOGEE and GALAH drop patches at detector gaps.</p>
   </div>
 
-  <div class="fig-wrap" style="max-width:640px">
-    <img src="figures/pe_encoding_comparison.png" alt="Pixel-index versus log-wavelength positional encoding of H-alpha in two surveys" loading="lazy">
-    <div class="fig-caption"><b>Same line, same code.</b> Pixel-index encoding (left) gives H&alpha; a different code in each survey; log-wavelength encoding (right) gives it the same code.</div>
-  </div>
+  <figure class="fig full" style="max-width:700px">
+    <img src="figures/inference_benchmark_desi.png" alt="Inference throughput, peak GPU memory and parameters on DESI" loading="lazy">
+    <figcaption><b>Inference on identical DESI batches</b> (batch size 64): throughput, peak GPU memory, and parameters active on spectral input. OmniSpectra and Shen et al. process shorter sequences and reach the highest throughput, OmniSpectra with far less memory than per-pixel and fixed-length baselines.</figcaption>
+  </figure>
 </section>
 
-<!-- ================= METHOD ================= -->
-<section class="section reveal" id="method">
+<section class="section" id="method">
   <div class="eyebrow">Method</div>
   <h2 class="sec-title">A masked autoencoder defined on wavelength</h2>
-  <p>During pretraining, half of each spectrum is hidden and OmniSpectra learns to reconstruct it from the rest, so no labels are needed. Each of its three stages works on physical wavelength &lambda; instead of pixel index.</p>
+  <p>Each valid patch is masked with probability 0.5 and reconstructed from the rest. Tokenization, positional encoding, and reconstruction are defined on physical wavelength rather than pixel index.</p>
 
-  <div class="step">
-    <div class="step-text">
+  <div class="row">
+    <div>
       <div class="step-num">1</div>
-      <h3>Attention-pooled tokenizer</h3>
-      <p>Each patch of 32 native pixels becomes one token. Averaging the pixels would dilute a narrow line with the flat continuum around it, so the tokenizer learns which pixels carry information and weights them more. Absorption lines are dips in flux, so this is not simply a preference for bright pixels.</p>
+      <h3>Attention-pooled patch tokenizer</h3>
+      <p>A learned query, shared across patches and instruments, attention-pools the 32 pixels of a patch into one token. Mean pooling dilutes a narrow feature with the surrounding continuum; learned weights concentrate the token on it. The token carries no patch rank or instrument identifier.</p>
     </div>
-    <div class="fig-wrap">
-      <img src="figures/pooling_toy_real_desi_gated.png" alt="Mean pooling versus attention pooling of a DESI patch" loading="lazy">
-      <div class="fig-caption">Mean pooling (left) vs. attention pooling (right) on a real DESI patch.</div>
-    </div>
+    <figure class="fig"><img src="figures/pooling_toy_real_desi_gated.png" alt="Mean pooling versus attention pooling" loading="lazy"><figcaption>Mean pooling (left) vs. attention pooling (right) on a DESI patch.</figcaption></figure>
   </div>
 
-  <div class="step stack">
-    <div class="step-text">
+  <div class="row">
+    <div>
       <div class="step-num">2</div>
       <h3>Log-wavelength positional encoding</h3>
-      <p>Each token is positioned by the log of its physical wavelength, using an absolute sinusoidal code and rotary position embeddings (RoPE). RoPE makes attention depend only on the <em>difference</em> between two positions, so the redshift offset cancels: the relation between H&alpha; and H&beta; looks the same at any redshift. The absolute code keeps the offset, because redshift is itself something the model must predict.</p>
-      <div class="eq-block">log &lambda;<sub>obs</sub> = log &lambda;<sub>rest</sub> + log(1 + z)</div>
+      <p>Each token is positioned at the log of its mean wavelength, with a sinusoidal code and continuous RoPE. Patches covering the same region receive comparable codes on any grid; a denser grid places more tokens on the same axis. Redshift adds the same offset to every log&nbsp;&lambda;, which cancels in RoPE's relative attention.</p>
     </div>
-    <div class="fig-wrap">
-      <img src="figures/redshift.png" alt="Continuous RoPE under redshift" loading="lazy">
-      <div class="fig-caption">Redshift shifts every log&nbsp;&lambda; by the same amount; continuous RoPE keeps the relative angle between tokens.</div>
-    </div>
+    <figure class="fig"><img src="figures/pe_encoding_comparison.png" alt="Pixel-index versus log-wavelength positional encoding" loading="lazy"><figcaption>Pixel-index PE (left) gives one wavelength a different code in each survey; log&nbsp;&lambda; PE (right) gives it the same code.</figcaption></figure>
   </div>
 
-  <div class="step">
-    <div class="step-text">
+  <div class="row">
+    <div>
       <div class="step-num">3</div>
-      <h3>Resolution-gated Fourier decoder</h3>
-      <p>A conventional decoder outputs one value per patch, turning a smooth line into a staircase. OmniSpectra's <strong>implicit</strong> decoder is queried at every pixel's wavelength and builds its output from sine and cosine features, so it can follow structure inside a patch. Each spectrograph blurs light by a known amount, its <strong>line-spread function (LSF)</strong>; the decoder damps frequencies finer than that, which discourages it from inventing detail no measurement could contain.</p>
+      <h3>Implicit Fourier decoder</h3>
+      <p>For each masked patch, a query at the patch's wavelength cross-attends over the encoder tokens. A Fourier head then predicts flux at every native pixel coordinate, instead of one value per patch.</p>
     </div>
-    <div class="fig-wrap">
-      <img src="figures/implicit_decoder_model.png" alt="Linear versus Fourier decoding" loading="lazy">
-      <div class="fig-caption">Linear (step) vs. Fourier decoding from one shared encoder context.</div>
-    </div>
+    <figure class="fig"><img style="width:88%;margin:0 auto" src="figures/implicit_decoder_model.png" alt="Linear versus Fourier decoding" loading="lazy"><figcaption>Linear decoding (one value per patch) vs. Fourier decoding from a shared encoder context.</figcaption></figure>
   </div>
 
-  <div class="fig-wrap" style="max-width:720px">
-    <img src="figures/lsf_gate_mirror_samemodel.png" alt="Ungated versus LSF-gated reconstruction of a SEGUE patch" loading="lazy">
-    <div class="fig-caption"><b>The LSF gate in action.</b> The same model's ungated (left) and gated (right) reconstruction of a SEGUE patch. Without the gate, oscillations appear that an independent higher-resolution GALAH observation of the same star does not show.</div>
+  <div class="row">
+    <div>
+      <div class="step-num">4</div>
+      <h3>Resolution (LSF) gate</h3>
+      <p>The Fourier basis is attenuated above each instrument's resolution limit, its line-spread function (LSF). Decoded at 8&times; native sampling, the ungated head oscillates between pixels on a SEGUE patch; an independent higher-resolution GALAH observation of the same star shows no such oscillation, and the gate reduces it.</p>
+    </div>
+    <figure class="fig"><img src="figures/lsf_gate_mirror_samemodel.png" alt="Ungated versus LSF-gated reconstruction" loading="lazy"><figcaption>Ungated (left) vs. gated (right) reconstruction from one trained model.</figcaption></figure>
   </div>
 
-  <h3 class="sub-title">Pretraining data and setup</h3>
-  <p>6.4M spectra from eight surveys: SDSS Legacy, BOSS, eBOSS, SEGUE-1, SEGUE-2, DESI, and the high-resolution GALAH in the optical, plus the high-resolution APOGEE in the near-infrared. They span resolving power R &asymp; 1,500 to 34,000 and 3,865 to 16,384 native pixels per spectrum, and every spectrum enters on its native grid. The encoder has 6 layers of width 384 and the decoder 4 layers of width 128. Pretraining runs for 200 epochs on 4 A100 GPUs with AdamW (learning rate 10<sup>-4</sup>, weight decay 0.05, cosine schedule, batch size 64).</p>
+  <p>Configuration: 6-layer encoder (width 384), 4-layer decoder (width 128), 12.2M parameters. Pretrained for 200 epochs on 4 NVIDIA A100 GPUs with AdamW (lr 10<sup>-4</sup>, weight decay 0.05, cosine annealing, batch size 64).</p>
 </section>
 
-<!-- ================= RESULTS ================= -->
-<section class="section reveal" id="results">
+<section class="section" id="results">
   <div class="eyebrow">Results</div>
-  <h2 class="sec-title">Frozen features, competitive on every task</h2>
-  <p>After pretraining, the encoder is <strong>frozen</strong> and only a small cross-attention pooling head is trained per task. Baselines are four pretrained models (AstroCLIP, AION-1, Shen et al., Perceiver), two supervised single-instrument models trained end to end (GalSpecNet, Spender), and the template-fitting redshift estimator GaSNet-III. Shen et al. and Perceiver are pretrained on the same corpus with the same step budget, so those comparisons isolate the architecture. Results average five random seeds.</p>
+  <h2 class="sec-title">Frozen encoder, every task</h2>
+  <p>The encoder is frozen and a lightweight cross-attention pooling head is trained per task. Baselines: AstroCLIP, AION-1, Shen et al., and Perceiver (pretrained); GalSpecNet and Spender (supervised); GaSNet-III (redshift only). Shen et al. and Perceiver are pretrained on the same corpus under a matched step budget. Results are averaged over 5 seeds.</p>
 
-  <div class="fig-pair">
-    <div class="fig-wrap">
-      <img src="figures/omnicollator_multisurvey_rows_flux_only.png" alt="Reconstructions on four surveys at native wavelengths" loading="lazy">
-      <div class="fig-caption"><b>Reconstruction.</b> One set of weights reconstructs four surveys, each at its own native wavelengths.</div>
+  <div class="row">
+    <div>
+      <h3>Reconstruction on native grids</h3>
+      <p>One set of weights decodes each survey at its own native wavelengths.</p>
     </div>
-    <div style="display:flex;flex-direction:column;gap:16px">
-      <div class="fig-wrap" style="margin:0">
-        <img src="figures/cross_instrument_transfer_avg_equal.png" alt="Cross-instrument transfer under SDSS-only pretraining" loading="lazy">
-        <div class="fig-caption"><b>Transfer to unseen wavelengths.</b> Pretrained on SDSS alone (3,800 to 9,200&nbsp;&Aring;), then evaluated on DESI and APOGEE (15,100 to 17,000&nbsp;&Aring;). Both wavelength-encoding models stay robust, OmniSpectra with the higher average; index-based Perceiver degrades sharply on redshift.</div>
-      </div>
-      <div class="fig-wrap" style="margin:0">
-        <img src="figures/inference_benchmark_desi.png" alt="Inference throughput, memory and parameters on DESI" loading="lazy">
-        <div class="fig-caption"><b>Efficiency.</b> On identical DESI batches, OmniSpectra and Shen et al. reach the highest throughput, and OmniSpectra uses far less memory than per-pixel and fixed-length baselines.</div>
-      </div>
-    </div>
+    <figure class="fig"><img src="figures/omnicollator_multisurvey_rows_flux_only.png" alt="Reconstructions on four surveys" loading="lazy"></figure>
   </div>
 
+  <h3 class="sub-title">Transfer to unseen wavelengths</h3>
+  <p>Pretrained on SDSS only, then evaluated on DESI and on near-infrared APOGEE. Both wavelength-encoding models stay robust, OmniSpectra with the higher average; the index-based Perceiver degrades sharply on redshift.</p>
+  <figure class="fig full" style="max-width:580px"><img src="figures/cross_instrument_transfer_avg_equal.png" alt="Cross-instrument transfer" loading="lazy"><figcaption>Average R<sup>2</sup> under SDSS-only pretraining.</figcaption></figure>
+
   <h3 class="sub-title">Downstream benchmarks</h3>
-  <p><span class="best">Bold</span> marks the best and <span class="second">underline</span> the second-best value in each block. R<sup>2</sup> &uarr;, &sigma;<sup>MAD</sup> &darr; (robust spread of errors, 1.4826 &times; median absolute deviation).</p>
+  <p><span class="best">Bold</span>: best; <span class="second">underline</span>: second best. R<sup>2</sup> higher is better; &sigma;<sup>MAD</sup> (1.4826 &times; median absolute deviation) lower is better.</p>
 
   <div class="tabs" role="tablist">
     <button class="tab active" data-tab="t-stellar">Stellar parameters</button>
     <button class="tab" data-tab="t-galaxy">Galaxy properties</button>
-    <button class="tab" data-tab="t-class">Source classification</button>
+    <button class="tab" data-tab="t-class">Classification</button>
     <button class="tab" data-tab="t-z">Redshift</button>
   </div>
 
   <div class="panel active" id="t-stellar">
-    <p>Temperature (T<sub>eff</sub>), surface gravity (log&nbsp;g), and iron abundance ([Fe/H]) live in absorption lines a few pixels wide, so this tests whether fine detail survives tokenization. SDSS (optical) and APOGEE (near-infrared) share neither wavelength range nor resolution.</p>
-    <div class="table-wrap">
-    <table>
+    <div class="table-wrap"><table>
       <tr><th rowspan="2">Model</th><th colspan="2">T<sub>eff</sub> (K)</th><th colspan="2">log g (dex)</th><th colspan="2">[Fe/H] (dex)</th></tr>
       <tr><th>R<sup>2</sup></th><th>&sigma;<sup>MAD</sup></th><th>R<sup>2</sup></th><th>&sigma;<sup>MAD</sup></th><th>R<sup>2</sup></th><th>&sigma;<sup>MAD</sup></th></tr>
       <tr class="group"><td colspan="7">SDSS</td></tr>
@@ -400,15 +324,12 @@ footer{border-top:1px solid var(--border);padding:30px 0;text-align:center;font-
       <tr><td>Perceiver</td><td>0.82</td><td>217</td><td>0.76</td><td>0.44</td><td>0.55</td><td>0.20</td></tr>
       <tr><td>GalSpecNet</td><td>0.90</td><td>137</td><td>0.94</td><td class="second">0.20</td><td>0.83</td><td>0.09</td></tr>
       <tr><td>Spender</td><td>0.91</td><td>127</td><td>0.94</td><td>0.23</td><td>0.82</td><td>0.09</td></tr>
-    </table>
-    </div>
-    <p class="table-note">AION-1 is omitted because its public spectral weights do not cover APOGEE.</p>
+    </table></div>
+    <p class="note">AION-1 is omitted: its public spectral weights do not cover APOGEE.</p>
   </div>
 
   <div class="panel" id="t-galaxy">
-    <p>The DESI PROVABGS labels summarize a galaxy's stellar population and formation history, which is spread across the whole spectrum rather than in one line. OmniSpectra has the best R<sup>2</sup> on all four properties, including against models trained end to end on this data.</p>
-    <div class="table-wrap">
-    <table>
+    <div class="table-wrap"><table>
       <tr><th rowspan="2">Model</th><th colspan="2">sSFR</th><th colspan="2">t<sub>age</sub></th><th colspan="2">Z<sub>MW</sub></th><th colspan="2">log M<sub>*</sub></th></tr>
       <tr><th>R<sup>2</sup></th><th>&sigma;<sup>MAD</sup></th><th>R<sup>2</sup></th><th>&sigma;<sup>MAD</sup></th><th>R<sup>2</sup></th><th>&sigma;<sup>MAD</sup></th><th>R<sup>2</sup></th><th>&sigma;<sup>MAD</sup></th></tr>
       <tr class="ours"><td>OmniSpectra</td><td class="best">0.72</td><td class="best">1.00</td><td class="best">0.55</td><td class="best">0.57</td><td class="best">0.69</td><td class="best">0.41</td><td class="best">0.89</td><td class="second">0.20</td></tr>
@@ -418,16 +339,13 @@ footer{border-top:1px solid var(--border);padding:30px 0;text-align:center;font-
       <tr><td>Perceiver</td><td>0.63</td><td>1.18</td><td>0.49</td><td>0.67</td><td>0.60</td><td>0.48</td><td>0.84</td><td>0.23</td></tr>
       <tr><td>GalSpecNet</td><td class="second">0.67</td><td class="second">1.10</td><td class="second">0.50</td><td>0.65</td><td>0.64</td><td>0.46</td><td class="second">0.88</td><td class="best">0.18</td></tr>
       <tr><td>Spender</td><td class="second">0.67</td><td>1.12</td><td>0.48</td><td>0.65</td><td class="second">0.65</td><td class="second">0.43</td><td>0.87</td><td>0.22</td></tr>
-    </table>
-    </div>
-    <p class="table-note">sSFR: specific star formation rate; t<sub>age</sub>: mass-weighted age; Z<sub>MW</sub>: mass-weighted metallicity; log M<sub>*</sub>: stellar mass.</p>
+    </table></div>
+    <p class="note">DESI PROVABGS. sSFR: specific star formation rate; t<sub>age</sub>: mass-weighted age; Z<sub>MW</sub>: mass-weighted metallicity; log M<sub>*</sub>: stellar mass.</p>
   </div>
 
   <div class="panel" id="t-class">
-    <p>Each SDSS spectrum is labelled galaxy, quasar, or star. Quasar features move with redshift, so the evidence has no fixed pixel position. OmniSpectra has the best F1 on every class.</p>
-    <div class="table-wrap" style="max-width:560px">
-    <table>
-      <tr><th>Model</th><th>Galaxy</th><th>Quasar</th><th>Star</th></tr>
+    <div class="table-wrap"><table>
+      <tr><th>Model</th><th>Galaxy F1</th><th>Quasar F1</th><th>Star F1</th></tr>
       <tr class="ours"><td>OmniSpectra</td><td class="best">0.99</td><td class="best">0.93</td><td class="best">0.97</td></tr>
       <tr><td>AION-1</td><td>0.87</td><td>0.05</td><td>0.40</td></tr>
       <tr><td>AstroCLIP</td><td>0.98</td><td class="second">0.92</td><td>0.92</td></tr>
@@ -435,16 +353,14 @@ footer{border-top:1px solid var(--border);padding:30px 0;text-align:center;font-
       <tr><td>Perceiver</td><td>0.98</td><td>0.89</td><td>0.93</td></tr>
       <tr><td>GalSpecNet</td><td>0.94</td><td>0.54</td><td>0.45</td></tr>
       <tr><td>Spender</td><td class="second">0.99</td><td>0.89</td><td class="second">0.94</td></tr>
-    </table>
-    </div>
+    </table></div>
+    <p class="note">SDSS.</p>
   </div>
 
   <div class="panel" id="t-z">
-    <p>The template fitter GaSNet-III is very precise when it finds the right match but often locks onto the wrong line. In the <strong>OmniSpectra hybrid</strong>, the frozen OmniSpectra model gives a coarse redshift that narrows GaSNet-III's template search. The hybrid has the best R<sup>2</sup>, ties GaSNet-III on &sigma;<sup>MAD</sup>, and cuts catastrophic outliers nearly 5&times;.</p>
-    <div class="table-wrap" style="max-width:640px">
-    <table>
-      <tr><th>Model</th><th>R<sup>2</sup> &uarr;</th><th>&sigma;<sup>MAD</sup> &darr;</th><th>Outlier % &darr;</th></tr>
-      <tr class="ours"><td>OmniSpectra (hybrid)</td><td class="best">0.99</td><td class="best">0.0001</td><td class="best">0.06</td></tr>
+    <div class="table-wrap"><table>
+      <tr><th>Model</th><th>R<sup>2</sup></th><th>&sigma;<sup>MAD</sup></th><th>Outlier %</th></tr>
+      <tr class="ours"><td>OmniSpectra<sup>&dagger;</sup></td><td class="best">0.99</td><td class="best">0.0001</td><td class="best">0.06</td></tr>
       <tr><td>AION-1</td><td class="second">0.99</td><td class="second">0.01</td><td>0.07</td></tr>
       <tr><td>AstroCLIP</td><td>0.98</td><td>0.01</td><td>0.06</td></tr>
       <tr><td>Shen et al.</td><td>0.95</td><td>0.01</td><td>0.11</td></tr>
@@ -453,43 +369,34 @@ footer{border-top:1px solid var(--border);padding:30px 0;text-align:center;font-
       <tr><td>GaSNet-III</td><td>0.97</td><td class="best">0.0001</td><td>0.28</td></tr>
       <tr><td>Spender</td><td>0.98</td><td>0.01</td><td>0.06</td></tr>
       <tr><td>GalSpecNet</td><td>0.98</td><td>0.01</td><td>0.06</td></tr>
-    </table>
-    </div>
-    <p class="table-note">Outlier: |&Delta;z| / (1 + z) &gt; 0.15. Evaluated on DESI PROVABGS.</p>
-    <div class="fig-wrap">
-      <img src="figures/redshift_comparison.png" alt="Predicted versus true redshift on DESI PROVABGS" loading="lazy">
-    </div>
+    </table></div>
+    <p class="note">DESI PROVABGS. Outlier: |&Delta;z| / (1 + z) &gt; 0.15. <sup>&dagger;</sup>Hybrid: OmniSpectra's estimate windows GaSNet-III's template search.</p>
   </div>
 
-  <h3 class="sub-title">Fewer labels, larger margin</h3>
-  <p>OmniSpectra keeps a large margin in stellar parameter estimation at every training-set size. In source classification it performs well with fewer than 500 labelled spectra, and the other models close the gap only as labels are added.</p>
-  <div class="fig-wrap">
-    <img src="figures/results_plot.png" alt="Low-data regime: stellar parameter R2 and source classification macro-F1 versus training set size" loading="lazy">
-  </div>
+  <h3 class="sub-title">Low-label regime</h3>
+  <p>OmniSpectra stays strongest on stellar parameters as labels are reduced, and leads source classification with fewer than 500 labels.</p>
+  <figure class="fig full"><img src="figures/results_plot.png" alt="Stellar parameter R2 and classification macro-F1 versus training-set size" loading="lazy"></figure>
 
-  <h3 class="sub-title">Which component matters</h3>
-  <p>Each column replaces one component with its conventional alternative. Cell color shows the drop from <strong>Full</strong>. The positional code matters most on APOGEE (R<sup>2</sup> 0.940 to 0.759), consistent with transfer from the optical range to the near-infrared; the LSF gate matters most for source classification. Some partial configurations score below <strong>Base</strong>, which points to interactions between components.</p>
-  <div class="table-wrap">
-  <table id="ablation">
+  <h3 class="sub-title">Ablation</h3>
+  <p>Each column replaces one component with its conventional alternative; cell shading shows the drop from <strong>Full</strong>. Contributions are task-dependent and non-additive.</p>
+  <div class="table-wrap"><table id="ablation">
     <tr><th>Task</th><th>Base</th><th>&minus;Tokenizer</th><th>&minus;Pos. code</th><th>&minus;Decoder</th><th>&minus;LSF gate</th><th>Full</th></tr>
     <tr><td>Stellar R<sup>2</sup> (SDSS)</td><td class="cell">0.544</td><td class="cell">0.568</td><td class="cell">0.560</td><td class="cell">0.561</td><td class="cell">0.581</td><td class="best full">0.599</td></tr>
     <tr><td>APOGEE R<sup>2</sup></td><td class="cell">0.797</td><td class="cell">0.929</td><td class="cell">0.759</td><td class="cell">0.923</td><td class="cell">0.929</td><td class="best full">0.940</td></tr>
     <tr><td>Source F1</td><td class="cell">0.968</td><td class="cell">0.980</td><td class="cell">0.975</td><td class="cell">0.973</td><td class="cell">0.964</td><td class="best full">0.985</td></tr>
     <tr><td>Galaxy R<sup>2</sup></td><td class="cell">0.668</td><td class="cell">0.680</td><td class="cell">0.670</td><td class="cell">0.687</td><td class="cell">0.686</td><td class="best full">0.713</td></tr>
     <tr><td>Redshift R<sup>2</sup></td><td class="cell">0.965</td><td class="cell">0.976</td><td class="cell">0.959</td><td class="cell">0.980</td><td class="cell">0.981</td><td class="best full">0.991</td></tr>
-  </table>
-  </div>
-  <p class="table-note">&minus;Tokenizer: mean pooling of projected pixels. &minus;Pos. code: learned pixel-index embedding instead of log-&lambda; + RoPE. &minus;Decoder: one value per patch, no Fourier basis or gate. &minus;LSF gate: Fourier decoder without resolution damping. Base replaces all four.</p>
+  </table></div>
+  <p class="note">&minus;Tokenizer: mean pooling. &minus;Pos. code: learned sequence-index embedding. &minus;Decoder: per-patch cross-attention decoder without Fourier basis or gate. &minus;LSF gate: Fourier decoder without attenuation. Base: all four alternatives.</p>
 
   <h3 class="sub-title">Limitations</h3>
   <ul class="plain">
-    <li>The positional encoding can be evaluated at any wavelength, but its frequency range is tuned to roughly 3,600 to 18,000&nbsp;&Aring;; performance far outside that range has not been evaluated.</li>
-    <li>The representations are spectra only. Aligning them with other modalities, such as images, is future work.</li>
+    <li>The positional encoding's period range is tuned to about 3,600 to 18,000&nbsp;&Aring;; performance at substantially different wavelengths has not been evaluated.</li>
+    <li>The representations are unimodal; extending them to other modalities remains future work.</li>
   </ul>
 </section>
 
-<!-- ================= CITATION ================= -->
-<section class="section reveal" id="citation">
+<section class="section" id="citation">
   <div class="eyebrow">Citation</div>
   <h2 class="sec-title">BibTeX</h2>
   <div class="bibtex-wrap">
@@ -508,8 +415,7 @@ footer{border-top:1px solid var(--border);padding:30px 0;text-align:center;font-
   </div>
 </section>
 
-<!-- ================= ACK ================= -->
-<section class="section reveal" id="ack">
+<section class="section" id="ack">
   <div class="eyebrow">Acknowledgments</div>
   <p>We acknowledge support from the National Science Foundation under Cooperative Agreement 2421782, the Simons Foundation through award MPS-AI-00010515, and NSF Simons Cosmic AI Seed Grant AWD-006703. We are grateful for the resources and support provided by UVA Research Computing.</p>
   <div class="logo-row">
@@ -523,16 +429,12 @@ footer{border-top:1px solid var(--border);padding:30px 0;text-align:center;font-
 </main>
 
 <footer>
-  <p>OmniSpectra &middot; AAAI 2027 &middot; University of Virginia &middot; SLAC National Accelerator Laboratory &middot; <a href="https://arxiv.org/abs/2601.15351">arXiv:2601.15351</a> &middot; <a href="https://github.com/khairulislam/OmniSpectra">Code</a></p>
+  <p>OmniSpectra &middot; AAAI 2027 &middot; <a href="https://arxiv.org/abs/2601.15351">arXiv:2601.15351</a> &middot; <a href="https://github.com/khairulislam/OmniSpectra">Code</a></p>
 </footer>
 
 <div id="lightbox" onclick="this.classList.remove('open')"><img alt=""></div>
 
 <script>
-/* reveal on scroll */
-const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); io.unobserve(e.target); } }), {threshold: .08});
-document.querySelectorAll('.reveal').forEach(el => io.observe(el));
-
 /* nav highlight */
 const links = [...document.querySelectorAll('.nav-links a')];
 const so = new IntersectionObserver(es => es.forEach(e => {
@@ -548,81 +450,107 @@ document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () =>
 
 /* lightbox */
 const lb = document.getElementById('lightbox');
-document.querySelectorAll('.fig-wrap img, .teaser img').forEach(img => img.addEventListener('click', () => {
+document.querySelectorAll('.fig img').forEach(img => img.addEventListener('click', () => {
   lb.querySelector('img').src = img.src; lb.classList.add('open');
 }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('open'); });
 
-/* ablation heat: shade by drop from Full */
+/* ablation shading by drop from Full */
 document.querySelectorAll('#ablation tr').forEach(tr => {
   const full = tr.querySelector('.full'); if (!full) return;
   const f = parseFloat(full.textContent);
   tr.querySelectorAll('.cell').forEach(td => {
     const d = Math.max(0, f - parseFloat(td.textContent));
-    const a = Math.min(1, d / 0.12);
-    td.style.background = `rgba(220,38,38,${(0.06 + 0.5 * a).toFixed(3)})`;
-    td.title = `−${d.toFixed(3)} vs. Full`;
+    td.style.background = `rgba(220,38,38,${(0.06 + 0.5 * Math.min(1, d / 0.12)).toFixed(3)})`;
+    td.title = `-${d.toFixed(3)} vs. Full`;
   });
 });
 
-/* bibtex copy */
 function copyBib(btn){
   navigator.clipboard.writeText(document.getElementById('bibtex').innerText).then(() => {
-    btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = 'Copy', 2000);
+    btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 2000);
   });
 }
 
-/* ---------- interactive redshift demo ---------- */
+/* ---------- native-resolution token demo (survey data: paper Table A1) ---------- */
 (function(){
-  const cv = document.getElementById('demo'), ctx = cv.getContext('2d');
-  const W = cv.width;
-  const LINES = [{l:4861, a:0.9, w:16}, {l:4959, a:0.5, w:14}, {l:5007, a:1.3, w:14}, {l:5890, a:-0.45, w:22}, {l:6563, a:1.8, w:18}, {l:6725, a:0.45, w:16}];
-  const LMIN = 4500, LMAX = 11000;            // observed-frame window (Å)
-  const INST = [{name:'Instrument A', d:1.0, col:'#2563eb'}, {name:'Instrument B', d:2.5, col:'#ea580c'}];
-  const flux = (l, z) => { let f = 1 + 0.35 * Math.exp(-(((l - 5600 * (1 + z)) / 2600) ** 2));
-    for (const L of LINES) { const c = L.l * (1 + z), w = L.w * (1 + z); f += L.a * Math.exp(-0.5 * (((l - c) / w) ** 2)); } return f; };
-  const pad = {l:250, r:40}, PW = W - pad.l - pad.r;
-  function label(y, a, b){ ctx.fillStyle = '#111827'; ctx.font = '600 28px Inter, sans-serif'; ctx.fillText(a, 20, y);
-    ctx.fillStyle = '#6b7280'; ctx.font = '23px Inter, sans-serif'; ctx.fillText(b, 20, y + 32); }
-  function marks(y, xb, xa, col){
-    ctx.fillStyle = col; [xb, xa].forEach(x => { ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill(); });
-    ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.moveTo(xb, y); ctx.lineTo(xa, y); ctx.stroke(); ctx.setLineDash([]); }
-  function draw(z){
-    ctx.clearRect(0, 0, W, cv.height);
-    [{y:120, inst:INST[0]}, {y:310, inst:INST[1]}].forEach(({y, inst}) => {
-      const n = Math.floor((LMAX - LMIN) / inst.d);
-      label(y - 30, inst.name, inst.d + ' Å per pixel');
-      ctx.strokeStyle = inst.col; ctx.lineWidth = 2.2; ctx.beginPath();
-      const stp = Math.max(1, Math.floor(n / 1500));
-      for (let i = 0; i <= n; i += stp) { const x = pad.l + PW * i / n, yy = y - 42 * (flux(LMIN + i * inst.d, z) - 1); i ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); }
+  const P = 32, HA = 6563;
+  const S = [
+    {n:'DESI EDR', px:7781,  arms:[[3600,9824]],  R:'2K-5.5K'},
+    {n:'SDSS',     px:3865,  arms:[[3788,9222]],  R:'1.5K-2.5K'},
+    {n:'BOSS',     px:4651,  arms:[[3568,10387]], R:'1.5K-2.6K'},
+    {n:'eBOSS',    px:4616,  arms:[[3583,10370]], R:'1.5K-2.6K'},
+    {n:'SEGUE-1',  px:3851,  arms:[[3800,9221]],  R:'1.5K-2.5K'},
+    {n:'SEGUE-2',  px:3866,  arms:[[3786,9219]],  R:'1.5K-2.5K'},
+    {n:'GALAH DR3',px:16384, arms:[[4714,4902],[5649,5873],[6478,6736],[7585,7887]], R:'28K-34K'},
+    {n:'APOGEE',   px:7514,  arms:[[15152,16944]], R:'~22.5K'},
+  ];
+  // token centre wavelengths: pixels split evenly across arms, log-uniform within an arm
+  S.forEach(s => {
+    s.T = Math.floor(s.px / P);
+    const per = s.T / s.arms.length; s.lam = [];
+    s.arms.forEach(([a, b]) => { for (let k = 0; k < per; k++) s.lam.push(a * Math.exp((k + .5) / per * Math.log(b / a))); });
+    s.ha = -1; let best = Infinity;
+    s.lam.forEach((l, k) => { const [a, b] = s.arms[Math.floor(k / per)];
+      if (HA >= a && HA <= b && Math.abs(l - HA) < best) { best = Math.abs(l - HA); s.ha = k; } });
+  });
+  const TMAX = Math.max(...S.map(s => s.T));
+  const cv = document.getElementById('demo'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const L = 290, Rp = 40, PW = W - L - Rp, top = 30, rowH = 80;
+  const L0 = Math.log(3400), L1 = Math.log(17400);
+  const xLog = l => L + PW * (Math.log(l) - L0) / (L1 - L0);
+  const xIdx = k => L + PW * (k + .5) / TMAX;
+  let m = 1, target = 1, sel = 0;
+
+  function draw(){
+    ctx.clearRect(0, 0, W, H);
+    S.forEach((s, i) => {
+      const y = top + rowH * i + rowH / 2;
+      if (i === sel) { ctx.fillStyle = '#eef4ff'; ctx.fillRect(0, y - rowH / 2, W, rowH); }
+      ctx.fillStyle = i === sel ? '#1e3a8a' : '#111827'; ctx.font = '600 30px Inter, sans-serif'; ctx.fillText(s.n, 20, y - 2);
+      ctx.fillStyle = '#6b7280'; ctx.font = '25px Inter, sans-serif'; ctx.fillText(s.T + ' tokens', 20, y + 28);
+      ctx.strokeStyle = i === sel ? '#1a56db' : '#94a3b8'; ctx.lineWidth = 1.6; ctx.beginPath();
+      s.lam.forEach((l, k) => { const x = (1 - m) * xIdx(k) + m * xLog(l); ctx.moveTo(x, y - 18); ctx.lineTo(x, y + 18); });
       ctx.stroke();
-      ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(pad.l, y + 60); ctx.lineTo(W - pad.r, y + 60); ctx.stroke();
-      ctx.fillStyle = '#9ca3af'; ctx.font = '20px JetBrains Mono, monospace';
-      for (let k = 0; k <= 5; k++) ctx.fillText('px ' + Math.round(n * k / 5), pad.l + PW * k / 5 - (k === 5 ? 90 : 30), y + 88);
-      const ib = (4861 * (1 + z) - LMIN) / inst.d, ia = (6563 * (1 + z) - LMIN) / inst.d;
-      marks(y + 60, pad.l + PW * ib / n, pad.l + PW * ia / n, inst.col);
+      if (s.ha >= 0) { const x = (1 - m) * xIdx(s.ha) + m * xLog(s.lam[s.ha]);
+        ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(x, y - 27, 8, 0, 7); ctx.fill(); }
     });
-    const y = 520, L0 = Math.log(LMIN), L1 = Math.log(LMAX), X = l => pad.l + PW * (Math.log(l) - L0) / (L1 - L0);
-    label(y - 30, 'Log wavelength', 'shared by all instruments');
-    ctx.strokeStyle = '#1e3a8a'; ctx.lineWidth = 2.4; ctx.beginPath();
-    for (let i = 0; i <= 1500; i++) { const l = Math.exp(L0 + (L1 - L0) * i / 1500), x = pad.l + PW * i / 1500, yy = y - 42 * (flux(l, z) - 1); i ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); }
-    ctx.stroke();
-    ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(pad.l, y + 60); ctx.lineTo(W - pad.r, y + 60); ctx.stroke();
-    ctx.fillStyle = '#9ca3af'; ctx.font = '20px JetBrains Mono, monospace';
-    [5000, 6000, 7000, 8000, 9000, 10000].forEach(l => ctx.fillText(l + ' Å', X(l) - 38, y + 88));
-    marks(y + 60, X(4861 * (1 + z)), X(6563 * (1 + z)), '#1e3a8a');
-    ctx.fillStyle = '#374151'; ctx.font = '600 22px Inter, sans-serif';
-    ctx.fillText('Hβ', X(4861 * (1 + z)) - 14, y + 40); ctx.fillText('Hα', X(6563 * (1 + z)) - 14, y + 40);
-    const dl = (6563 - 4861) * (1 + z);
-    document.getElementById('rA').textContent = (dl / INST[0].d).toFixed(0) + ' pixels';
-    document.getElementById('rB').textContent = (dl / INST[1].d).toFixed(0) + ' pixels';
-    document.getElementById('rL').textContent = Math.log(6563 / 4861).toFixed(4) + ' (constant)';
-    document.getElementById('zout').textContent = z.toFixed(3);
+    const yb = top + rowH * S.length + 10;
+    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L, yb); ctx.lineTo(W - Rp, yb); ctx.stroke();
+    ctx.font = '24px JetBrains Mono, monospace';
+    if (m > .5) {
+      ctx.fillStyle = `rgba(107,114,128,${(m - .5) * 2})`;
+      [4000, 5000, 6563, 8000, 10000, 13000, 16000].forEach(l => { const x = xLog(l); ctx.fillRect(x, yb, 1.5, 10); ctx.fillText((l === 6563 ? 'Hα ' : '') + l + ' Å', x - (l === 6563 ? 70 : 42), yb + 38); });
+      ctx.fillText('log wavelength', W - Rp - 200, yb + 76);
+      ctx.strokeStyle = `rgba(220,38,38,${(m - .5) * 1.2})`; ctx.setLineDash([6, 6]); ctx.beginPath();
+      ctx.moveTo(xLog(HA), top); ctx.lineTo(xLog(HA), yb); ctx.stroke(); ctx.setLineDash([]);
+    } else {
+      ctx.fillStyle = `rgba(107,114,128,${(.5 - m) * 2})`;
+      [0, 128, 256, 384, 512].forEach(k => { const x = L + PW * k / TMAX; ctx.fillRect(x, yb, 1.5, 10); ctx.fillText(String(k), x - 14, yb + 38); });
+      ctx.fillText('token index', W - Rp - 170, yb + 76);
+    }
   }
-  const s = document.getElementById('zslider');
-  s.addEventListener('input', () => draw(parseFloat(s.value)));
-  draw(0);
-  if (document.fonts) document.fonts.ready.then(() => draw(parseFloat(s.value)));
+  function readout(){
+    const s = S[sel], fmt = n => n.toLocaleString('en-US');
+    document.getElementById('r-name').textContent = s.n;
+    document.getElementById('r-wl').textContent = s.arms[0][0] + '-' + s.arms[s.arms.length - 1][1] + ' Å' + (s.arms.length > 1 ? ' (4 arms)' : '') + ', R ' + s.R;
+    document.getElementById('r-px').textContent = fmt(s.px);
+    document.getElementById('r-tok').textContent = fmt(s.T) + ' (' + P + '× shorter)';
+  }
+  function animate(){
+    const d = target - m;
+    if (Math.abs(d) < .01) { m = target; draw(); return; }
+    m += d * .15; draw(); requestAnimationFrame(animate);
+  }
+  const bI = document.getElementById('m-idx'), bL = document.getElementById('m-log');
+  function setMode(v){ target = v; bI.classList.toggle('on', v === 0); bL.classList.toggle('on', v === 1); animate(); }
+  bI.onclick = () => setMode(0); bL.onclick = () => setMode(1);
+  cv.addEventListener('click', e => {
+    const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) * H / r.height;
+    const i = Math.floor((y - top) / rowH); if (i >= 0 && i < S.length) { sel = i; readout(); draw(); }
+  });
+  readout(); draw();
+  if (document.fonts) document.fonts.ready.then(draw);
 })();
 </script>
 </body>
