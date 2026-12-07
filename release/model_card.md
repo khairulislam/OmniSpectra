@@ -31,14 +31,17 @@ The model code is in the GitHub repository. Run the following from its root.
 ```bash
 git clone https://github.com/khairulislam/OmniSpectra.git
 cd OmniSpectra
-pip install -r requirements.txt huggingface_hub safetensors
+pip install -r requirements.txt huggingface_hub safetensors pyarrow
 ```
+
+This example embeds real DESI and SDSS spectra from [Multimodal Universe](https://huggingface.co/MultimodalUniverse), which differ in pixel count and wavelength range, in one batch.
 
 ```python
 import json
 
+import pyarrow.parquet as pq
 import torch
-from huggingface_hub import hf_hub_download
+from huggingface_hub import HfFileSystem, hf_hub_download
 from safetensors.torch import load_file
 
 from downstream.embed import build_collator
@@ -50,21 +53,41 @@ with open(hf_hub_download(repo_id, "config.json")) as f:
 model.load_state_dict(load_file(hf_hub_download(repo_id, "model.safetensors")))
 model.eval()
 
-# One dict per spectrum, every tensor of shape (L, 1) with L native pixels:
-#   spectrum_flux       float32
-#   spectrum_lambda     float32, observed-frame wavelength in Angstrom
-#   spectrum_ivar       float32, inverse variance of the flux
-#   spectrum_mask       bool, True marks a bad pixel
-#   spectrum_lsf_sigma  float32, line-spread-function sigma in Angstrom
-batch = build_collator()([spectrum])
 
+def read_spectra(path, n=2):
+    """First n spectra of a Multimodal Universe parquet file, as the collator expects them."""
+    with HfFileSystem().open(f"datasets/MultimodalUniverse/{path}") as f:
+        rows = next(pq.ParquetFile(f).iter_batches(batch_size=n, columns=["spectrum"])).to_pylist()
+    return [
+        {f"spectrum_{key}": torch.tensor(value, dtype=torch.bool if key == "mask" else torch.float32).unsqueeze(1)
+         for key, value in row["spectrum"].items()}
+        for row in rows
+    ]
+
+
+desi = read_spectra("desi/edr_sv3/train-00000-of-00007.parquet")
+sdss = read_spectra("sdss/all/train-00000-of-00004.parquet")
+
+batch = build_collator()(desi + sdss)
 with torch.no_grad():
     out = model(batch)
 
-out["embedding"]  # (B, 384), mean over valid tokens
-out["tokens"]     # (B, T, 384)
-out["valid"]      # (B, T), False marks padding tokens
+for name, spectrum, valid in zip(["DESI", "DESI", "SDSS", "SDSS"], desi + sdss, out["valid"]):
+    print(name, len(spectrum["spectrum_flux"]), "pixels ->", int(valid.sum()), "tokens")
+print(out["embedding"].shape)  # (4, 384), one embedding per spectrum
 ```
+
+For your own data, pass one dict per spectrum, every tensor of shape `(L, 1)` with `L` native pixels:
+
+| Key | Type | Content |
+|---|---|---|
+| `spectrum_flux` | float32 | Flux |
+| `spectrum_lambda` | float32 | Observed-frame wavelength in Angstrom |
+| `spectrum_ivar` | float32 | Inverse variance of the flux |
+| `spectrum_mask` | bool | True marks a bad pixel |
+| `spectrum_lsf_sigma` | float32 | Line-spread-function sigma in Angstrom |
+
+`out["tokens"]` has shape `(B, T, 384)`, and `out["valid"]` is False on padding tokens.
 
 To cache tokens for a labelled HDF5 file and train a probe on them, download `model.ckpt` and follow the [reproduction guide](https://github.com/khairulislam/OmniSpectra/blob/main/docs/reproduce.md#downstream-probes):
 
