@@ -24,7 +24,7 @@
 
 OmniSpectra is a masked-autoencoder foundation model for astronomical spectra from instruments with different wavelength grids and resolutions. It anchors the positional code and the reconstruction query to physical wavelength $\lambda$ instead of pixel index, so every spectrum is used at its native resolution without resampling. Spectra are 1D signals of flux over wavelength, and different instruments sample them on different grids.
 
-- **12.2M** parameters, against 314M for AION-1 and 370M for AstroCLIP
+- **11.6M** parameters, against 314M for AION-1 and 370M for AstroCLIP
 - **1,387** spectra/s on DESI, against 172 spectra/s for AION-1
 - **6 / 6** stellar-parameter tasks and **3 / 3** classification tasks with the best score, against seven baselines
 

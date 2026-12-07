@@ -1,7 +1,7 @@
 # @package _global_
 # Reported OmniSpectra pretraining recipe: all four surveys (DESI, SDSS, APOGEE, GALAH),
-# 40K optimizer steps, global batch 192 = 96 per device x 2 gradient-accumulation steps x
-# 1 device. Scale `+trainer.accumulate_grad_batches` down as the device count goes up.
+# 100K optimizer steps, global batch 192 = 64 per device x 3 A100 GPUs. On one GPU, keep the
+# batch and the epoch length with `+trainer.accumulate_grad_batches=3 trainer.limit_train_batches=15000`.
 #
 #   python train.py experiment=omnispectra
 #
@@ -18,8 +18,5 @@ defaults:
 task_name: "omnispectra"
 
 data:
-  batch_size: 96
+  batch_size: 64
   num_workers: 12
-
-trainer:
-  accumulate_grad_batches: 2

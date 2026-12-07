@@ -1,7 +1,7 @@
 _target_: lightning.pytorch.trainer.Trainer
 
 default_root_dir: ${paths.output_dir}
-max_steps: 40000
+max_steps: 100000
 
 accelerator: gpu
 devices: 1

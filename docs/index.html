@@ -6,7 +6,7 @@
 <title>OmniSpectra: A Unified Foundation Model for Universal Spectra Representation Learning</title>
 <meta name="description" content="OmniSpectra (AAAI 2027) is a wavelength-native foundation model that reads astronomical spectra from heterogeneous instruments at their native resolution.">
 <meta property="og:title" content="OmniSpectra: A Unified Foundation Model for Universal Spectra Representation Learning">
-<meta property="og:description" content="One 12.2M-parameter model for spectra from eight surveys, at their native resolution. AAAI 2027.">
+<meta property="og:description" content="One 11.6M-parameter model for spectra from eight surveys, at their native resolution. AAAI 2027.">
 <meta property="og:image" content="figures/architecture.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -179,7 +179,7 @@ footer p{font-size:var(--fs-small);color:var(--text-faint);margin:0}
     <div class="stats">
       <div class="stat"><div class="num">6.4M</div><div class="lbl">pretraining spectra</div></div>
       <div class="stat"><div class="num">8</div><div class="lbl">surveys, native grids</div></div>
-      <div class="stat"><div class="num">12.2M</div><div class="lbl">parameters</div></div>
+      <div class="stat"><div class="num">11.6M</div><div class="lbl">parameters</div></div>
       <div class="stat"><div class="num">32</div><div class="lbl">native pixels per token</div></div>
     </div>
   </div>
@@ -190,11 +190,11 @@ footer p{font-size:var(--fs-small);color:var(--text-faint);margin:0}
 <section class="section" id="overview">
   <div class="eyebrow">Overview</div>
   <h2 class="sec-title">Abstract</h2>
-  <p>Standard sequence models encode position by token rank rather than physical coordinate, typically forcing practitioners to destructively resample continuous physical signals such as spectra observed across heterogeneous instruments. We identify this coordinate mismatch as a structural limitation in cross-instrument representation learning, and propose OmniSpectra, a wavelength-native foundation model for spectral representation learning: a continuous-coordinate masked autoencoder that discards the integer pixel indexing of sequence modeling. Mapping physical coordinates to a logarithmic basis turns the multiplicative scaling induced by cosmological redshift into a uniform additive shift. In continuous rotary position embeddings, this shared shift cancels from relative token distances rather than producing grid-dependent positional distortion. We further counter the spectral bias inherent to implicit neural decoders with a physics-grounded, resolution-gated Fourier decoder that provides anti-aliasing. Pretrained on eight surveys and benchmarked against seven baselines, our model reaches state-of-the-art performance with only 12.2M parameters while outperforming substantially larger models, indicating that encoding physical structure can substitute for parameter scale.</p>
+  <p>Standard sequence models encode position by token rank rather than physical coordinate, typically forcing practitioners to destructively resample continuous physical signals such as spectra observed across heterogeneous instruments. We identify this coordinate mismatch as a structural limitation in cross-instrument representation learning, and propose OmniSpectra, a wavelength-native foundation model for spectral representation learning: a continuous-coordinate masked autoencoder that discards the integer pixel indexing of sequence modeling. Mapping physical coordinates to a logarithmic basis turns the multiplicative scaling induced by cosmological redshift into a uniform additive shift. In continuous rotary position embeddings, this shared shift cancels from relative token distances rather than producing grid-dependent positional distortion. We further counter the spectral bias inherent to implicit neural decoders with a physics-grounded, resolution-gated Fourier decoder that provides anti-aliasing. Pretrained on eight surveys and benchmarked against seven baselines, our model reaches state-of-the-art performance with only 11.6M parameters while outperforming substantially larger models, indicating that encoding physical structure can substitute for parameter scale.</p>
 
   <div class="findings">
     <div class="finding"><div class="task">Throughput</div><div class="big">1,387/s</div><div class="vs">spectra on DESI, highest of all models; AION-1: 172/s</div></div>
-    <div class="finding"><div class="task">Parameters</div><div class="big">12.2M</div><div class="vs">vs. 314M (AION-1) and 370M (AstroCLIP)</div></div>
+    <div class="finding"><div class="task">Parameters</div><div class="big">11.6M</div><div class="vs">vs. 314M (AION-1) and 370M (AstroCLIP)</div></div>
     <div class="finding"><div class="task">Stellar parameters</div><div class="big">6 / 6</div><div class="vs">best R<sup>2</sup> on SDSS and APOGEE</div></div>
     <div class="finding"><div class="task">Classification</div><div class="big">3 / 3</div><div class="vs">best F1 on galaxy, quasar, star</div></div>
   </div>
@@ -266,7 +266,7 @@ footer p{font-size:var(--fs-small);color:var(--text-faint);margin:0}
     <figure class="fig"><img src="figures/lsf_gate_mirror_samemodel.png" alt="Ungated versus LSF-gated reconstruction" loading="lazy"><figcaption>Ungated (left) vs. gated (right) reconstruction from one trained model.</figcaption></figure>
   </div>
 
-  <p>Configuration: 6-layer encoder (width 384), 4-layer decoder (width 128), 12.2M parameters. Pretrained for 200 epochs on 4 NVIDIA A100 GPUs with AdamW (lr 10<sup>-4</sup>, weight decay 0.05, cosine annealing, batch size 64).</p>
+  <p>Configuration: 6-layer encoder (width 384), 4-layer decoder (width 128), 11.6M parameters. Pretrained for 100,000 optimizer steps on 3 NVIDIA A100 GPUs with AdamW (lr 10<sup>-4</sup>, weight decay 0.01, cosine annealing, batch size 64 per GPU).</p>
 </section>
 
 <section class="section" id="results">

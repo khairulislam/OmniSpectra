@@ -28,7 +28,7 @@ Set `paths.data_dir` (or the `OMNISPECTRA_DATA_DIR` environment variable) to a d
 ## Pretraining
 
 ```bash
-# all four surveys: 40K steps, global batch 192 (96 x 2 accumulation steps x 1 GPU)
+# all four surveys: 100K steps, global batch 192 (64 per GPU x 3 GPUs)
 python train.py experiment=omnispectra
 
 # SDSS only, for the cross-survey generalization test
@@ -38,7 +38,7 @@ python train.py experiment=omnispectra_sdss
 python train.py experiment=omnispectra model.pos_encoding=index
 ```
 
-When training on more than one GPU, lower `trainer.accumulate_grad_batches` to keep the global batch at 192. Training logs `val_gap`, the mean over surveys of the normalized excess mean squared error, and checkpoints on it. The pixel-pooled `val_loss` is dominated by the noisiest survey.
+On one GPU, add `+trainer.accumulate_grad_batches=3 trainer.limit_train_batches=15000` to keep the global batch at 192 and the epoch length unchanged. Training logs `val_gap`, the mean over surveys of the normalized excess mean squared error, and checkpoints on it. The pixel-pooled `val_loss` is dominated by the noisiest survey.
 
 ## Downstream probes
 
