@@ -2,7 +2,7 @@
 
 [![AAAI 2027](https://img.shields.io/badge/AAAI-2027-blue?style=flat-square)](https://arxiv.org/abs/2601.15351)
 [![arXiv](https://img.shields.io/badge/arXiv-2601.15351-b31b1b?style=flat-square)](https://arxiv.org/abs/2601.15351)
-[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-weights-yellow?style=flat-square)](https://huggingface.co/khairulislam/OmniSpectra)
+[![Hugging Face](https://img.shields.io/badge/Hugging_Face-weights-yellow?style=flat-square)](https://huggingface.co/khairulislam/OmniSpectra)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
 ```bibtex
